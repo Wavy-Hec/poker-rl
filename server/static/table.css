@@ -50,9 +50,23 @@ main { display: flex; flex-direction: column; align-items: center; padding: 24px
 #stage { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #cde9d9; }
 #pot {
   background: rgba(0,0,0,.35); padding: 4px 14px; border-radius: 14px;
-  font-weight: bold; color: var(--gold);
+  font-weight: bold; color: var(--gold); animation: potpulse 2.4s ease-in-out infinite;
 }
-#board { display: flex; gap: 6px; min-height: 64px; align-items: center; }
+@keyframes potpulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(233,196,106,0); }
+  50% { box-shadow: 0 0 14px rgba(233,196,106,.45); }
+}
+#board { display: flex; gap: 8px; min-height: 78px; align-items: center; }
+/* community cards are a touch larger than hole cards */
+#board .card { width: 54px; height: 76px; }
+#board .card .rank { font-size: 24px; }
+#board .card .suit { font-size: 19px; }
+/* deal-in animation, applied only to newly revealed board cards */
+.card.deal { animation: dealin .35s ease-out; }
+@keyframes dealin {
+  from { opacity: 0; transform: translateY(-14px) scale(.85); }
+  to   { opacity: 1; transform: none; }
+}
 
 #result-banner {
   margin-top: 6px; background: rgba(0,0,0,.65); border: 1px solid var(--gold);
@@ -104,6 +118,14 @@ main { display: flex; flex-direction: column; align-items: center; padding: 24px
   margin-left: 4px;
 }
 .seat .winner-tag { color: #6fe06f; font-size: 11px; font-weight: 700; }
+/* last-action speech bubble, floats above the seat */
+.seat .last-act {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+  background: #f4f4f8; color: #1b1b1f; font-size: 11px; font-weight: 700;
+  padding: 2px 9px; border-radius: 11px; white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0,0,0,.5); animation: dealin .25s ease-out;
+}
+.seat.folded .last-act { background: #8a8a8a; color: #2a2a2a; }
 
 /* action bar */
 #action-bar { margin-top: 22px; text-align: center; min-height: 90px; }

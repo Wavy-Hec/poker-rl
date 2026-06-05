@@ -15,6 +15,8 @@ const resetBankrollBtn = document.getElementById("reset-bankroll");
 
 let ws = null;
 let numPlayers = 6;
+let renderedBoardCount = 0;  // for incremental, animated board dealing
+let currentHandNo = null;
 
 // ---- layout: seats around an ellipse, human (seat 0) at the bottom ----
 function seatPositions(n) {
@@ -49,19 +51,38 @@ function render(state) {
   handNoEl.textContent = state.hand_no;
   bankrollEl.textContent = state.bankroll_bb.toFixed(1);
 
-  // board / pot / stage
+  // board / pot / stage — deal new community cards incrementally so only the
+  // freshly revealed ones animate (not the whole board on every state update).
   stageEl.textContent = state.stage || "";
   potEl.textContent = "Pot: " + state.pot;
-  boardEl.innerHTML = "";
-  state.board.forEach((c) => boardEl.appendChild(cardNode(c, false)));
+  if (state.hand_no !== currentHandNo) {
+    currentHandNo = state.hand_no;
+    boardEl.innerHTML = "";
+    renderedBoardCount = 0;
+  }
+  for (let i = renderedBoardCount; i < state.board.length; i++) {
+    const node = cardNode(state.board[i], false);
+    node.classList.add("deal");
+    boardEl.appendChild(node);
+  }
+  renderedBoardCount = state.board.length;
 
-  // result banner
+  // result banner — name the winning hand when there's a showdown
   const result = state.result;
   if (state.hand_over && result) {
-    const winners = result.winners.map((s) => (s === state.human_seat ? "You" : "Bot " + s));
+    const wname = (s) => (s === state.human_seat ? "You" : "Bot " + s);
+    const winners = result.winners;
+    let handPart = "";
+    if (result.hand_names && winners.length && result.hand_names[winners[0]]) {
+      handPart = " with " + result.hand_names[winners[0]];
+    } else if (state.board.length < 5) {
+      handPart = " (uncontested)";
+    }
     const youBb = result.payoffs_bb[state.human_seat];
+    const verb = winners.length > 1 ? "win" : "wins";
     resultEl.classList.remove("hidden");
-    resultEl.textContent = `Winner: ${winners.join(", ")} · You ${youBb >= 0 ? "+" : ""}${youBb} bb`;
+    resultEl.textContent =
+      `${winners.map(wname).join(", ")} ${verb}${handPart}  ·  You ${youBb >= 0 ? "+" : ""}${youBb} bb`;
   } else {
     resultEl.classList.add("hidden");
   }
@@ -104,6 +125,12 @@ function render(state) {
 
     seat.appendChild(cards);
     seat.appendChild(plate);
+    if (p.last_action) {
+      const la = document.createElement("div");
+      la.className = "last-act";
+      la.textContent = p.last_action;
+      seat.appendChild(la);
+    }
     tableEl.appendChild(seat);
   });
 

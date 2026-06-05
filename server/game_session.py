@@ -9,11 +9,31 @@ each one to the browser for a real-time feel.
 import numpy as np
 
 import rlcard
+from rlcard.games.limitholdem.utils import Hand
 
 from poker_rl.constants import ACTION_LABELS, BIG_BLIND, ENV_ID, INIT_CHIPS, NUM_ACTIONS
 
 SUIT_SYMBOL = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
 RANK_DISPLAY = {"T": "10"}
+
+HAND_CATEGORY = {
+    1: "High Card", 2: "Pair", 3: "Two Pair", 4: "Three of a Kind", 5: "Straight",
+    6: "Flush", 7: "Full House", 8: "Four of a Kind", 9: "Straight Flush",
+}
+# Compact labels for the per-seat "last action" bubble.
+SHORT_ACTION = {0: "Fold", 2: "Raise ½", 3: "Raise pot", 4: "All-in"}
+
+
+def hand_category_name(hole_codes, board_codes):
+    """Name the best 5-card hand from 2 hole + 5 board cards (get_index codes)."""
+    cards = list(hole_codes) + list(board_codes)
+    if len(cards) != 7:
+        return None  # no showdown (hand ended before the river ran out)
+    h = Hand(cards)
+    h.evaluateHand()
+    if h.category == 9 and {c[1] for c in h.best_five} == {"T", "J", "Q", "K", "A"}:
+        return "Royal Flush"
+    return HAND_CATEGORY.get(h.category, "")
 
 
 def card_to_dict(code):
@@ -49,6 +69,7 @@ class GameSession:
         self._hand_over = True
         self._mask = np.zeros(NUM_ACTIONS, dtype=bool)
         self.last_result = None
+        self.last_actions = {}  # seat -> last action label this hand
 
     # ---------------------------------------------------------------- internals
     def _obs_mask_for(self, pid):
@@ -69,18 +90,34 @@ class GameSession:
     def is_hand_over(self):
         return self._hand_over
 
+    def _record_action(self, pid, action_id):
+        """Store a human-readable last-action label for a seat (call before stepping,
+        so the chips still reflect the pre-action state for check-vs-call)."""
+        if action_id == 1:
+            max_bet = max(p.in_chips for p in self.game.players)
+            label = "Call" if self.game.players[pid].in_chips < max_bet else "Check"
+        else:
+            label = SHORT_ACTION.get(action_id, "")
+        self.last_actions[pid] = label
+
     def _finish_hand(self):
         self._hand_over = True
         payoffs = self.env.get_payoffs()
         self.bankroll_bb += float(payoffs[self.human_seat]) / BIG_BLIND
-        revealed = {}
+        board = [c.get_index() for c in self.game.public_cards]
+        revealed, hand_names = {}, {}
         for i, p in enumerate(self.game.players):
             if "FOLDED" not in str(p.status):  # showdown: reveal non-folded hands
-                revealed[i] = [card_to_dict(c.get_index()) for c in p.hand]
+                hole = [c.get_index() for c in p.hand]
+                revealed[i] = [card_to_dict(c) for c in hole]
+                name = hand_category_name(hole, board)  # None unless 5 board cards
+                if name:
+                    hand_names[i] = name
         self.last_result = {
             "payoffs_bb": [round(float(p) / BIG_BLIND, 1) for p in payoffs],
             "winners": [i for i, p in enumerate(payoffs) if p > 0],
             "revealed": revealed,
+            "hand_names": hand_names,
         }
 
     # ------------------------------------------------------------------ driving
@@ -90,6 +127,7 @@ class GameSession:
         self.hand_no += 1
         self._hand_over = False
         self.last_result = None
+        self.last_actions = {}
         if self.awaiting_human:
             _, self._mask = self._obs_mask_for(self.human_seat)
         return self.view()
@@ -108,6 +146,7 @@ class GameSession:
             action = int(self.rng.choice(np.flatnonzero(mask)))
         else:
             action = self.agent.act(obs, mask, self.rng)
+        self._record_action(pid, action)
         self.env.step(action)
         if self.env.is_over():
             self._finish_hand()
@@ -121,6 +160,7 @@ class GameSession:
         action_id = int(action_id)
         if not self._mask[action_id]:
             return self.view()  # ignore illegal clicks defensively
+        self._record_action(self.human_seat, action_id)
         self.env.step(action_id)
         if self.env.is_over():
             self._finish_hand()
@@ -143,6 +183,7 @@ class GameSession:
                     "folded": "FOLDED" in str(p.status),
                     "is_button": i == g.dealer_id,
                     "is_current": i == current,
+                    "last_action": self.last_actions.get(i),
                 }
             )
         pot = sum(INIT_CHIPS - p.remained_chips for p in g.players)
