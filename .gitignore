@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual envs (root-level only, so poker_rl/env/ source is NOT ignored)
+/venv/
+/.venv/
+/env/
+
+# Trained models, checkpoints, logs
+models/
+*.zip
+runs/
+tb/
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
