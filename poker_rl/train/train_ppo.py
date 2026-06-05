@@ -53,9 +53,13 @@ def build_model(cfg: TrainConfig):
     venv = VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=cfg.gamma, clip_reward=10.0)
 
     # Eval env: hero vs a pool with no snapshots == always random opponents.
-    # Left UN-normalized so eval/mean_reward is reported in real big blinds/hand.
+    # SB3's EvalCallback syncs normalization stats between train and eval envs and
+    # requires both to be wrapped the same way, so the eval env must also be a
+    # VecNormalize. We disable reward normalization and freeze the stats
+    # (training=False) so eval/mean_reward is reported in real big blinds/hand.
     eval_pool = OpponentPool(seed=cfg.seed + 9999)
     eval_env = DummyVecEnv([_make_env_fn(eval_pool, cfg, 7777)])
+    eval_env = VecNormalize(eval_env, norm_obs=False, norm_reward=False, training=False)
 
     model = MaskablePPO(
         "MlpPolicy",
