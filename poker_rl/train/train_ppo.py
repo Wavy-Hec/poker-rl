@@ -14,7 +14,8 @@ import os
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.callbacks import MaskableEvalCallback
 from stable_baselines3.common.callbacks import CallbackList
-from stable_baselines3.common.vec_env import DummyVecEnv
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from ..env import NLHESelfPlayEnv, OpponentPool
 from .callbacks import SnapshotCallback
@@ -23,12 +24,15 @@ from .config import TrainConfig, smoke
 
 def _make_env_fn(opponent_pool, cfg, rank):
     def _init():
-        return NLHESelfPlayEnv(
+        env = NLHESelfPlayEnv(
             opponent_pool=opponent_pool,
             num_players=cfg.num_players,
             rotate_hero=True,
             seed=cfg.seed + rank,
         )
+        # Monitor records per-episode reward/length so SB3 logs rollout/ep_rew_mean
+        # (training reward, in big blinds) — the main "is it learning" curve.
+        return Monitor(env)
 
     return _init
 
@@ -42,9 +46,14 @@ def build_model(cfg: TrainConfig):
         seed=cfg.seed,
     )
     venv = DummyVecEnv([_make_env_fn(pool, cfg, i) for i in range(cfg.n_envs)])
+    # Poker rewards are huge and high-variance (a single all-in pot is tens to
+    # hundreds of big blinds), which wrecks value-function fitting. Normalize the
+    # RETURNS (not the obs) by a running std so value targets stay ~unit-scale.
+    # norm_obs=False -> the policy still sees raw obs, so there's no train/serve skew.
+    venv = VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=cfg.gamma, clip_reward=10.0)
 
     # Eval env: hero vs a pool with no snapshots == always random opponents.
-    # Mean episode reward here is the agent's win rate vs random, in big blinds.
+    # Left UN-normalized so eval/mean_reward is reported in real big blinds/hand.
     eval_pool = OpponentPool(seed=cfg.seed + 9999)
     eval_env = DummyVecEnv([_make_env_fn(eval_pool, cfg, 7777)])
 
@@ -98,6 +107,9 @@ def train(cfg: TrainConfig):
 
     final_path = os.path.join(cfg.save_dir, f"{cfg.run_name}_final")
     model.save(final_path)
+    # Save the reward-normalization stats too (only needed to resume training; the
+    # policy uses raw obs, so eval/serving don't need it).
+    model.get_vec_normalize_env().save(os.path.join(cfg.save_dir, f"{cfg.run_name}_vecnorm.pkl"))
     print(f"Saved final model to {final_path}.zip")
     print(f"Best-by-eval model (if any) in {best_dir}/best_model.zip")
     return model
