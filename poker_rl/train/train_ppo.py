@@ -13,12 +13,12 @@ import os
 
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.callbacks import MaskableEvalCallback
-from stable_baselines3.common.callbacks import CallbackList
+from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from ..env import NLHESelfPlayEnv, OpponentPool
-from .callbacks import SnapshotCallback
+from .callbacks import BaselineEvalCallback, SnapshotCallback
 from .config import TrainConfig, smoke
 
 
@@ -90,21 +90,46 @@ def train(cfg: TrainConfig):
 
     model, pool, eval_env = build_model(cfg)
 
+    # Callback cadences are measured in callback steps (= timesteps / n_envs).
+    eval_freq = max(cfg.eval_every // cfg.n_envs, 1)
+
     snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every, verbose=1)
-    # Eval frequency is per-env-step, so divide the desired timestep cadence by n_envs.
     eval_cb = MaskableEvalCallback(
         eval_env,
         n_eval_episodes=cfg.eval_episodes,
-        eval_freq=max(cfg.eval_every // cfg.n_envs, 1),
+        eval_freq=eval_freq,
         best_model_save_path=best_dir,
         log_path=best_dir,
         deterministic=True,
         verbose=1,
     )
 
+    # Progress metric: win rate vs a frozen earlier self (non-saturating, unlike
+    # vs-random). Uses its own raw env + a pool that holds only the frozen baseline.
+    baseline_pool = OpponentPool(seed=cfg.seed + 4242)
+    baseline_env = NLHESelfPlayEnv(
+        opponent_pool=baseline_pool, num_players=cfg.num_players, seed=cfg.seed + 4242
+    )
+    baseline_cb = BaselineEvalCallback(
+        baseline_env,
+        baseline_pool,
+        eval_freq=eval_freq,
+        n_eval_episodes=cfg.baseline_eval_episodes,
+        capture_at=cfg.snapshot_every,
+        verbose=1,
+    )
+
+    # Periodic on-disk checkpoints for offline snapshot-vs-snapshot analysis.
+    ckpt_cb = CheckpointCallback(
+        save_freq=max(cfg.checkpoint_every // cfg.n_envs, 1),
+        save_path=os.path.join(best_dir, "ckpts"),
+        name_prefix="step",
+        verbose=0,
+    )
+
     model.learn(
         total_timesteps=cfg.total_timesteps,
-        callback=CallbackList([snapshot_cb, eval_cb]),
+        callback=CallbackList([snapshot_cb, eval_cb, baseline_cb, ckpt_cb]),
         tb_log_name=cfg.run_name,
         progress_bar=False,
     )

@@ -36,9 +36,11 @@ class TrainConfig:
     pool_max_snapshots: int = 5
     pool_latest_prob: float = 0.5   # P(opponent = newest snapshot) vs an older one
 
-    # --- evaluation (vs random baseline) ---
+    # --- evaluation ---
     eval_every: int = 100_000       # timesteps between eval rollouts
-    eval_episodes: int = 2_000
+    eval_episodes: int = 2_000      # hands per vs-random eval
+    baseline_eval_episodes: int = 800   # hands per vs-frozen-self (progress) eval
+    checkpoint_every: int = 500_000     # timesteps between on-disk checkpoints
 
     # --- io ---
     save_dir: str = "models"
@@ -60,5 +62,7 @@ def smoke() -> "TrainConfig":
         snapshot_every=15_000,
         eval_every=15_000,
         eval_episodes=1_000,
+        baseline_eval_episodes=200,
+        checkpoint_every=15_000,
         run_name="nlhe_smoke_2p",
     )
