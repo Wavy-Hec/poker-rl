@@ -4,6 +4,8 @@
 
 A reinforcement-learning poker agent you can play against in your browser.
 
+![Playing against the trained agent in the browser](docs/demo.gif)
+
 - **Agent:** PPO **self-play** with action masking (`MaskablePPO` from sb3-contrib),
   AlphaHoldem-style end-to-end deep RL. A pool of frozen policy snapshots provides
   progressively stronger opponents.
@@ -85,6 +87,12 @@ scripts/with_env.sh python -m poker_rl.eval.evaluate --model models/new.zip --op
 
 Reports **mbb/hand** (milli-big-blinds per hand) with a 95% confidence interval.
 
+## Pretrained model (skip training)
+
+Download `best_model.zip` from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest)
+and place it at `models/nlhe_6max/best_model.zip` (or point `POKER_MODEL` at it) —
+the web table and CLI will pick it up automatically.
+
 ## Play (web)
 
 ```bash
@@ -105,8 +113,7 @@ scripts/with_env.sh python scripts/play_cli.py --model models/nlhe_6max_final.zi
 ## Tests
 
 ```bash
-scripts/with_env.sh python tests/test_env.py
-POKER_AI_PACE=0 scripts/with_env.sh python tests/test_server.py
+POKER_AI_PACE=0 scripts/with_env.sh python -m pytest tests/ -q
 ```
 
 ## Roadmap / optional next steps

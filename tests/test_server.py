@@ -2,7 +2,8 @@
 the state messages are well-formed. Uses Starlette's in-process TestClient so no
 real server or `websockets` package is required. Run:
 
-    POKER_AI_PACE=0 python tests/test_server.py
+    python -m pytest tests/ -q
+    (or POKER_AI_PACE=0 python tests/test_server.py without pytest)
 """
 
 import os
@@ -25,7 +26,7 @@ def _recv_until_decision(ws):
             return s
 
 
-def main():
+def test_websocket_plays_full_hands():
     client = TestClient(app)
     with client.websocket_connect("/ws") as ws:
         hands_played = 0
@@ -49,4 +50,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_websocket_plays_full_hands()

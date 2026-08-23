@@ -22,10 +22,7 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
 
-      - name: Env tests
-        run: python tests/test_env.py
-
-      - name: Server tests
+      - name: Run tests
         env:
           POKER_AI_PACE: "0"
-        run: python tests/test_server.py
+        run: python -m pytest tests/ -q

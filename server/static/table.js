@@ -79,7 +79,7 @@ function render(state) {
       handPart = " (uncontested)";
     }
     const youBb = result.payoffs_bb[state.human_seat];
-    const verb = winners.length > 1 ? "win" : "wins";
+    const verb = winners.length > 1 || winners[0] === state.human_seat ? "win" : "wins";
     resultEl.classList.remove("hidden");
     resultEl.textContent =
       `${winners.map(wname).join(", ")} ${verb}${handPart}  ·  You ${youBb >= 0 ? "+" : ""}${youBb} bb`;
