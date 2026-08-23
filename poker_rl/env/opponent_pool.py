@@ -21,9 +21,14 @@ from ..agents.policy_agent import PolicyAgent
 
 
 class OpponentPool:
-    def __init__(self, max_snapshots=5, latest_prob=0.5, deterministic=False, seed=None):
+    def __init__(self, max_snapshots=5, latest_prob=0.5, random_prob=0.0,
+                 deterministic=False, seed=None):
         self.max_snapshots = max_snapshots
         self.latest_prob = latest_prob
+        # Probability a seat plays the random baseline even when snapshots exist.
+        # Keeping loose-random play in the mix punishes over-folding forever,
+        # guarding against the passive self-play collapse.
+        self.random_prob = random_prob
         self.deterministic = deterministic
         self._rng = np.random.default_rng(seed)
         self._random = RandomAgent(self._rng)
@@ -39,7 +44,7 @@ class OpponentPool:
 
     def sample(self):
         """Return one opponent for a single seat for the duration of a hand."""
-        if not self._snapshots:
+        if not self._snapshots or self._rng.random() < self.random_prob:
             return self._random
         if self._rng.random() < self.latest_prob:
             return self._snapshots[-1]

@@ -18,7 +18,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from ..env import NLHESelfPlayEnv, OpponentPool
-from .callbacks import BaselineEvalCallback, SnapshotCallback
+from .callbacks import BaselineEvalCallback, EntropyAnnealCallback, SnapshotCallback
 from .config import TrainConfig, smoke
 
 
@@ -43,6 +43,7 @@ def build_model(cfg: TrainConfig):
     pool = OpponentPool(
         max_snapshots=cfg.pool_max_snapshots,
         latest_prob=cfg.pool_latest_prob,
+        random_prob=cfg.pool_random_prob,
         seed=cfg.seed,
     )
     venv = DummyVecEnv([_make_env_fn(pool, cfg, i) for i in range(cfg.n_envs)])
@@ -77,7 +78,7 @@ def build_model(cfg: TrainConfig):
         policy_kwargs={"net_arch": cfg.net_arch},
         tensorboard_log=cfg.tensorboard_log,
         seed=cfg.seed,
-        device="cpu",
+        device=cfg.device,
         verbose=1,
     )
     return model, pool, eval_env
@@ -94,11 +95,13 @@ def train(cfg: TrainConfig):
     eval_freq = max(cfg.eval_every // cfg.n_envs, 1)
 
     snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every, verbose=1)
+    # vs-random eval is logged for reference only — it saturates and favors
+    # exploitative all-in styles, so it must NOT select the best model.
     eval_cb = MaskableEvalCallback(
         eval_env,
         n_eval_episodes=cfg.eval_episodes,
         eval_freq=eval_freq,
-        best_model_save_path=best_dir,
+        best_model_save_path=None,
         log_path=best_dir,
         deterministic=True,
         verbose=1,
@@ -106,6 +109,7 @@ def train(cfg: TrainConfig):
 
     # Progress metric: win rate vs a frozen earlier self (non-saturating, unlike
     # vs-random). Uses its own raw env + a pool that holds only the frozen baseline.
+    # This callback owns best_model.zip — "best" = strongest vs the frozen self.
     baseline_pool = OpponentPool(seed=cfg.seed + 4242)
     baseline_env = NLHESelfPlayEnv(
         opponent_pool=baseline_pool, num_players=cfg.num_players, seed=cfg.seed + 4242
@@ -116,8 +120,11 @@ def train(cfg: TrainConfig):
         eval_freq=eval_freq,
         n_eval_episodes=cfg.baseline_eval_episodes,
         capture_at=cfg.snapshot_every,
+        best_model_save_path=best_dir,
         verbose=1,
     )
+
+    ent_cb = EntropyAnnealCallback(start=cfg.ent_coef_start, end=cfg.ent_coef)
 
     # Periodic on-disk checkpoints for offline snapshot-vs-snapshot analysis.
     ckpt_cb = CheckpointCallback(
@@ -129,7 +136,7 @@ def train(cfg: TrainConfig):
 
     model.learn(
         total_timesteps=cfg.total_timesteps,
-        callback=CallbackList([snapshot_cb, eval_cb, baseline_cb, ckpt_cb]),
+        callback=CallbackList([snapshot_cb, eval_cb, baseline_cb, ckpt_cb, ent_cb]),
         tb_log_name=cfg.run_name,
         progress_bar=False,
     )
