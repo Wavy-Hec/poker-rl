@@ -1,5 +1,7 @@
 # Poker RL — 6-max No-Limit Hold'em (PPO self-play) + real-time web table
 
+[![CI](https://github.com/Wavy-Hec/poker-rl/actions/workflows/ci.yml/badge.svg)](https://github.com/Wavy-Hec/poker-rl/actions/workflows/ci.yml)
+
 A reinforcement-learning poker agent you can play against in your browser.
 
 - **Agent:** PPO **self-play** with action masking (`MaskablePPO` from sb3-contrib),
@@ -113,4 +115,7 @@ POKER_AI_PACE=0 scripts/with_env.sh python tests/test_server.py
 - Adjustable difficulty (sample opponents from weaker snapshots).
 - Subprocess vectorized rollouts with file-synced opponent pool (faster training).
 - Richer UI (bet-size slider once continuous actions are added, hand history).
-```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
