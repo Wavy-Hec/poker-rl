@@ -1,46 +1,12 @@
-# Poker RL — 6-max No-Limit Hold'em (PPO self-play) + real-time web table
+# Poker RL
 
-[![CI](https://github.com/Wavy-Hec/poker-rl/actions/workflows/ci.yml/badge.svg)](https://github.com/Wavy-Hec/poker-rl/actions/workflows/ci.yml)
+A poker bot trained with reinforcement learning, and a table in the browser where you can play against it. It plays 6-max No-Limit Texas Hold'em. You take one seat and the bot plays the other five.
 
-A reinforcement-learning poker agent you can play against in your browser.
+![Playing against the trained bot in the browser](docs/demo.gif)
 
-![Playing against the trained agent in the browser](docs/demo.gif)
+It learned by self-play. During training I froze a copy of the policy every so often and added it to the pool of opponents, so it kept playing against older versions of itself. The training is PPO with action masking (`MaskablePPO` from sb3-contrib), and [RLCard](https://github.com/datamllab/rlcard) handles the dealing, betting rounds and side pots. On each turn the bot can fold, check or call, raise half the pot, raise the pot, or go all in.
 
-- **Agent:** PPO **self-play** with action masking (`MaskablePPO` from sb3-contrib),
-  AlphaHoldem-style end-to-end deep RL. A pool of frozen policy snapshots provides
-  progressively stronger opponents.
-- **Game:** 6-max No-Limit Texas Hold'em via [RLCard](https://github.com/datamllab/rlcard)
-  (handles dealing, betting rounds, hand evaluation, side pots). Discretized actions:
-  `Fold / Check-Call / Raise ½-Pot / Raise Pot / All-in`.
-- **Web app:** FastAPI + WebSockets + vanilla JS poker table (no Node build step).
-  You sit in one seat; the trained policy plays the other five, in real time.
-
-> **Note / honest caveat.** Poker is an imperfect-information game. PPO self-play
-> produces a fun agent that beats weak play and visibly improves against its own past
-> selves, but it is **not** guaranteed game-theoretically optimal (GTO) and can be
-> exploited by a strong adversary. CFR / Deep-CFR is the route to GTO and is left as an
-> optional future track.
-
-## Project layout
-
-```
-poker_rl/
-  poker_rl/
-    constants.py          # action ids/labels, obs dim, blinds
-    env/nlhe_env.py        # single-agent self-play Gymnasium wrapper (+ action_masks)
-    env/opponent_pool.py   # frozen policy snapshots for opponent seats
-    agents/                # random baseline + MaskablePPO inference wrapper
-    train/                 # config, MaskablePPO training loop, snapshot callback
-    eval/evaluate.py       # mbb/hand vs random or vs an earlier snapshot
-  server/
-    app.py                 # FastAPI: WebSocket /ws + static UI
-    game_session.py        # live table state machine (human + AI seats)
-    static/                # index.html, table.css, table.js
-  scripts/
-    with_env.sh            # runs commands with the right libstdc++ preloaded (see below)
-    play_cli.py            # play a checkpoint in the terminal
-  tests/                   # env + server sanity tests
-```
+It beats weak play and gets better against its older selves, but it isn't a solver. PPO self-play doesn't converge to game-theory-optimal poker, so a good player can find holes in it.
 
 ## Setup
 
@@ -48,81 +14,64 @@ poker_rl/
 pip install -r requirements.txt
 ```
 
-### Important: libstdc++ preload on this machine
+To skip training, download `best_model.zip` from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest) and put it at `models/nlhe_6max/best_model.zip`.
 
-The system `/lib64/libstdc++.so.6` is older than what `matplotlib` (pulled in by
-stable-baselines3) needs. Conda ships a new enough one — the helper
-`scripts/with_env.sh` preloads it. **Prefix RL/server commands with it:**
+If you get a `libstdc++` error, your system library is older than the one matplotlib needs. Run the same command through `scripts/with_env.sh`, which loads conda's copy instead:
 
 ```bash
-scripts/with_env.sh python -m poker_rl.train.train_ppo --smoke
+scripts/with_env.sh uvicorn server.app:app --port 8000
 ```
 
-(If you're on a machine without this issue, you can drop the prefix.)
+## Play
+
+In the browser, at http://localhost:8000:
+
+```bash
+uvicorn server.app:app --host 0.0.0.0 --port 8000
+```
+
+In the terminal:
+
+```bash
+python scripts/play_cli.py --model models/nlhe_6max/best_model.zip
+```
+
+The server loads the best checkpoint it can find, and plays random moves if there isn't one. You can change the model with `POKER_MODEL`, the table size with `POKER_PLAYERS`, and how long the bots take to act with `POKER_AI_PACE` (in seconds).
 
 ## Train
 
 ```bash
-# fast 2-player pipeline sanity check (~1 min)
-scripts/with_env.sh python -m poker_rl.train.train_ppo --smoke
-
-# full 6-max self-play run
-scripts/with_env.sh python -m poker_rl.train.train_ppo
-
-# watch training curves
+python -m poker_rl.train.train_ppo --smoke    # 2-player test run, about a minute
+python -m poker_rl.train.train_ppo            # full 6-max run
 tensorboard --logdir models/tb
 ```
 
-Key signals in TensorBoard: `eval/mean_reward` (win rate vs random, in big blinds)
-climbing above 0, and `selfplay/pool_snapshots` increasing as snapshots are frozen.
+In TensorBoard, `eval/mean_reward` is the win rate against random players in big blinds, and `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
 ## Evaluate
 
 ```bash
-# vs random opponents
-scripts/with_env.sh python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --episodes 5000
-# vs an earlier snapshot (self-play progress)
-scripts/with_env.sh python -m poker_rl.eval.evaluate --model models/new.zip --opponent models/old.zip
+# against random players
+python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --episodes 5000
+
+# against an older version
+python -m poker_rl.eval.evaluate --model models/new.zip --opponent models/old.zip
 ```
 
-Reports **mbb/hand** (milli-big-blinds per hand) with a 95% confidence interval.
+This prints milli-big-blinds per hand with a 95% confidence interval.
 
-## Pretrained model (skip training)
+## Code
 
-Download `best_model.zip` from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest)
-and place it at `models/nlhe_6max/best_model.zip` (or point `POKER_MODEL` at it) —
-the web table and CLI will pick it up automatically.
-
-## Play (web)
-
-```bash
-scripts/with_env.sh uvicorn server.app:app --host 0.0.0.0 --port 8000
-# open http://localhost:8000
+```
+poker_rl/env/      the game as a Gymnasium environment, and the opponent pool
+poker_rl/agents/   random baseline and the trained bot
+poker_rl/train/    training loop and config
+poker_rl/eval/     evaluation
+server/            FastAPI and WebSocket server, plus the table (plain JavaScript)
+scripts/           terminal game and the libstdc++ helper
+tests/             run with: POKER_AI_PACE=0 python -m pytest tests/ -q
 ```
 
-The server auto-loads the best available checkpoint (or plays random if none exists
-yet, so the UI works before training finishes). Override with `POKER_MODEL=/path.zip`,
-table size with `POKER_PLAYERS`, AI pace with `POKER_AI_PACE` (seconds).
+Next I'd like to add a Deep CFR baseline to measure how exploitable the bot is, and difficulty levels that use its older versions.
 
-## Play (terminal)
-
-```bash
-scripts/with_env.sh python scripts/play_cli.py --model models/nlhe_6max_final.zip
-```
-
-## Tests
-
-```bash
-POKER_AI_PACE=0 scripts/with_env.sh python -m pytest tests/ -q
-```
-
-## Roadmap / optional next steps
-
-- Deep-CFR baseline + exploitability measurement ("how close to GTO").
-- Adjustable difficulty (sample opponents from weaker snapshots).
-- Subprocess vectorized rollouts with file-synced opponent pool (faster training).
-- Richer UI (bet-size slider once continuous actions are added, hand history).
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+MIT license.
