@@ -1,213 +1,295 @@
-"""Live 6-max table for one web client.
+"""One poker table for one browser: a person in one seat and bots in the others.
 
-Wraps the SAME RLCard NLHE engine used in training. A human occupies one seat; the
-trained policy plays the other seats. The session is driven *externally* one step at
-a time (``step_ai`` / ``human_action``) so the server can pace AI actions and stream
-each one to the browser for a real-time feel.
+RLCard deals and runs the betting, the same engine the bots trained in. The table only
+moves when it is told to, one action or one street at a time, so the server can pause in
+between and the page can show each step.
 """
 
 import numpy as np
-
 import rlcard
-from rlcard.games.limitholdem.utils import Hand
+from rlcard.games.limitholdem import PlayerStatus
 
-from poker_rl.constants import ACTION_LABELS, BIG_BLIND, ENV_ID, INIT_CHIPS, NUM_ACTIONS
+from poker_rl.agents import RandomAgent
+from poker_rl.constants import (
+    ALL_IN, CHECK_CALL, ENV_ID, FOLD, NUM_ACTIONS, RAISE_HALF_POT, RAISE_POT,
+)
+from .hand_names import name_hand
 
-SUIT_SYMBOL = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
-RANK_DISPLAY = {"T": "10"}
-
-HAND_CATEGORY = {
-    1: "High Card", 2: "Pair", 3: "Two Pair", 4: "Three of a Kind", 5: "Straight",
-    6: "Flush", 7: "Full House", 8: "Four of a Kind", 9: "Straight Flush",
-}
-# Compact labels for the per-seat "last action" bubble.
-SHORT_ACTION = {0: "Fold", 2: "Raise ½", 3: "Raise pot", 4: "All-in"}
-
-
-def hand_category_name(hole_codes, board_codes):
-    """Name the best 5-card hand from 2 hole + 5 board cards (get_index codes)."""
-    cards = list(hole_codes) + list(board_codes)
-    if len(cards) != 7:
-        return None  # no showdown (hand ended before the river ran out)
-    h = Hand(cards)
-    h.evaluateHand()
-    if h.category == 9 and {c[1] for c in h.best_five} == {"T", "J", "Q", "K", "A"}:
-        return "Royal Flush"
-    return HAND_CATEGORY.get(h.category, "")
-
-
-def card_to_dict(code):
-    """RLCard get_index() codes are suit-first (e.g. 'S9', 'CT'); be order-robust."""
-    if code[0] in "SHDC":
-        suit, rank = code[0], code[1]
-    else:
-        suit, rank = code[1], code[0]
-    return {
-        "code": code,
-        "rank": RANK_DISPLAY.get(rank, rank),
-        "suit": suit,
-        "symbol": SUIT_SYMBOL[suit],
-        "red": suit in ("H", "D"),
-    }
-
-
-def _stage_name(num_board):
-    return {0: "Preflop", 3: "Flop", 4: "Turn", 5: "River"}.get(num_board, "")
+STREETS = {0: "preflop", 3: "flop", 4: "turn", 5: "river"}
 
 
 class GameSession:
-    def __init__(self, agent=None, num_players=6, human_seat=0, seed=None):
+    def __init__(self, bots=None, num_players=6, human_seat=0, seed=None):
         self.num_players = num_players
         self.human_seat = human_seat
-        self.agent = agent  # PolicyAgent, or None -> AI plays random
+        self.rng = np.random.default_rng(seed)
         self.env = rlcard.make(ENV_ID, config={"game_num_players": num_players, "seed": seed})
         self.game = self.env.game
-        self.rng = np.random.default_rng(seed)
 
+        # Bots sit in the order given, and the last one takes every seat that is left.
+        bots = bots or [RandomAgent(self.rng)]
+        others = [seat for seat in range(num_players) if seat != human_seat]
+        self.bots = {seat: bots[min(i, len(bots) - 1)] for i, seat in enumerate(others)}
+
+        self.button = int(self.rng.integers(num_players))
+        self.decision = 0  # counts what the person was asked, so a late click cannot answer twice
+        self.start_over()
+
+    def start_over(self):
         self.hand_no = 0
-        self.bankroll_bb = 0.0
-        self._hand_over = True
-        self._mask = np.zeros(NUM_ACTIONS, dtype=bool)
-        self.last_result = None
-        self.last_actions = {}  # seat -> last action label this hand
+        self.bankroll = 0  # chips won or lost since then
 
-    # ---------------------------------------------------------------- internals
-    def _obs_mask_for(self, pid):
-        s = self.env.get_state(pid)
-        obs = np.asarray(s["obs"], dtype=np.float32)
-        mask = np.zeros(NUM_ACTIONS, dtype=bool)
-        for a in s["legal_actions"].keys():
-            mask[int(a)] = True
-        return obs, mask
+    def new_hand(self):
+        self.hand_no += 1
+        self.decision += 1
+        # RLCard keeps the same dealer for ever unless it is told who is next.
+        self.button = (self.button + 1) % self.num_players
+        self.game.dealer_id = self.button
+        self.env.reset()
 
-    def _current(self):
-        return None if (self._hand_over or self.env.is_over()) else self.env.get_player_id()
+        self.board_shown = 0  # RLCard deals ahead when everyone is all in; the page catches up
+        self.cards_up = False
+        self.street_start = [0] * self.num_players  # chips in the pot when the street began
+        small, big = (self.button + 1) % self.num_players, (self.button + 2) % self.num_players
+        self.said = {small: "small blind", big: "big blind"}  # seat -> its last word this street
+        self.log = []
+        self.result = None
+
+    # What happens next
 
     @property
-    def awaiting_human(self):
-        return self._current() == self.human_seat
+    def waiting_for(self):
+        """ "deal", "bot", "you", "showdown", or None once the hand is over."""
+        if self.result:
+            return None
+        if self.board_shown < len(self.game.public_cards):
+            return "deal"
+        if self.env.is_over():
+            return "showdown"
+        return "you" if self.env.get_player_id() == self.human_seat else "bot"
 
-    def is_hand_over(self):
-        return self._hand_over
+    def advance(self):
+        """Do the next thing that does not need the person."""
+        step = self.waiting_for
+        if step == "deal":
+            self._deal_street()
+        elif step == "bot":
+            self._bot_acts()
+        elif step == "showdown":
+            self._settle()
 
-    def _record_action(self, pid, action_id):
-        """Store a human-readable last-action label for a seat (call before stepping,
-        so the chips still reflect the pre-action state for check-vs-call)."""
-        if action_id == 1:
-            max_bet = max(p.in_chips for p in self.game.players)
-            label = "Call" if self.game.players[pid].in_chips < max_bet else "Check"
-        else:
-            label = SHORT_ACTION.get(action_id, "")
-        self.last_actions[pid] = label
+    def act(self, action):
+        """The person's decision. Out of turn or illegal, it is ignored."""
+        if self.waiting_for == "you" and action in self._legal_actions():
+            self.decision += 1
+            self._play(self.human_seat, action)
 
-    def _finish_hand(self):
-        self._hand_over = True
-        payoffs = self.env.get_payoffs()
-        self.bankroll_bb += float(payoffs[self.human_seat]) / BIG_BLIND
-        board = [c.get_index() for c in self.game.public_cards]
-        revealed, hand_names = {}, {}
-        for i, p in enumerate(self.game.players):
-            if "FOLDED" not in str(p.status):  # showdown: reveal non-folded hands
-                hole = [c.get_index() for c in p.hand]
-                revealed[i] = [card_to_dict(c) for c in hole]
-                name = hand_category_name(hole, board)  # None unless 5 board cards
-                if name:
-                    hand_names[i] = name
-        self.last_result = {
-            "payoffs_bb": [round(float(p) / BIG_BLIND, 1) for p in payoffs],
-            "winners": [i for i, p in enumerate(payoffs) if p > 0],
-            "revealed": revealed,
-            "hand_names": hand_names,
+    def _deal_street(self):
+        self.board_shown = max(3, self.board_shown + 1)
+        self.street_start = self._paid()
+        self.said = {seat: words for seat, words in self.said.items() if self.folded(seat)}
+
+    def _bot_acts(self):
+        seat = self.env.get_player_id()
+        state = self.env.get_state(seat)
+        mask = np.isin(np.arange(NUM_ACTIONS), list(state["legal_actions"]))
+        odds = np.asarray(self.bots[seat].probabilities(state["obs"], mask), dtype=np.float64)
+        action = int(self.rng.choice(NUM_ACTIONS, p=odds / odds.sum()))
+        self._play(seat, action, odds)
+
+    def _play(self, seat, action, odds=None):
+        street_open = max(self._bets()) > 0
+        before = self._paid()[seat]
+        self.env.step(action)
+        paid = self._paid()[seat] - before
+
+        words = self._describe(seat, action, paid, street_open)
+        self.said[seat] = words
+        entry = {"street": self._street(), "seat": seat, "said": words, "action": action}
+        if odds is not None:
+            entry["odds"] = [round(float(p), 3) for p in odds]
+        self.log.append(entry)
+
+        if self.env.is_over() and self.board_shown < 5 and len(self._still_in()) > 1:
+            self.cards_up = True  # all in and called: nothing left to hide
+
+    def _settle(self):
+        net = [int(chips) for chips in self.env.get_payoffs()]
+        # Chips that come back out of the pot. In a split nobody may gain anything, so
+        # looking for a positive net result would miss the winners.
+        won = [chips + paid for chips, paid in zip(net, self._paid())]
+        winners = [seat for seat, chips in enumerate(won) if chips > 0]
+        still_in = self._still_in()
+        hands = {}
+        if len(still_in) > 1:
+            hands = {seat: name_hand(self._cards(seat) + self._board()) for seat in still_in}
+
+        self.bankroll += net[self.human_seat]
+        self.said.update(hands)
+        for seat in winners:
+            self.said[seat] = f"{self._verb(seat, 'win')} {won[seat]}"
+        self.result = {
+            "winners": winners,
+            "won": won,
+            "net": net,
+            "hands": {str(seat): hand for seat, hand in hands.items()},
+            "text": self._tell_result(winners, won, net, hands),
         }
 
-    # ------------------------------------------------------------------ driving
-    def new_hand(self):
-        self.env.reset()
-        self.game = self.env.game
-        self.hand_no += 1
-        self._hand_over = False
-        self.last_result = None
-        self.last_actions = {}
-        if self.awaiting_human:
-            _, self._mask = self._obs_mask_for(self.human_seat)
-        return self.view()
+    # Putting it into words
 
-    def step_ai(self):
-        """Perform exactly one AI action if it's an AI seat's turn."""
-        if self._hand_over or self.env.is_over():
-            self._finish_hand() if not self._hand_over else None
-            return self.view()
-        pid = self.env.get_player_id()
-        if pid == self.human_seat:
-            _, self._mask = self._obs_mask_for(pid)
-            return self.view()
-        obs, mask = self._obs_mask_for(pid)
-        if self.agent is None:
-            action = int(self.rng.choice(np.flatnonzero(mask)))
+    def name(self, seat):
+        return "You" if seat == self.human_seat else self.bots[seat].name
+
+    def _verb(self, seat, verb):
+        """ "raise" for the person, "raises" for a bot."""
+        return verb if seat == self.human_seat else verb + "s"
+
+    def _describe(self, seat, action, paid, street_open):
+        if action == FOLD:
+            return self._verb(seat, "fold")
+        if action == CHECK_CALL and paid == 0:
+            return self._verb(seat, "check")
+        all_in = ", all in" if self._stack(seat) == 0 else ""
+        if action == CHECK_CALL:
+            return f"{self._verb(seat, 'call')} {paid}{all_in}"
+        if not street_open:
+            return f"{self._verb(seat, 'bet')} {paid}{all_in}"
+        return f"{self._verb(seat, 'raise')} to {self._bets()[seat]}{all_in}"
+
+    def _tell_result(self, winners, won, net, hands):
+        first = winners[0]
+        with_hand = f" with {hands[first]}" if hands else ", everyone else folded"
+        if len(winners) == 1:
+            text = f"{self.name(first)} {self._verb(first, 'win')} the pot of {won[first]}{with_hand}."
         else:
-            action = self.agent.act(obs, mask, self.rng)
-        self._record_action(pid, action)
-        self.env.step(action)
-        if self.env.is_over():
-            self._finish_hand()
-        elif self.awaiting_human:
-            _, self._mask = self._obs_mask_for(self.human_seat)
-        return self.view()
+            names = " and ".join(self.name(seat) for seat in winners)
+            each = f", {won[first]} each" if len({won[seat] for seat in winners}) == 1 else ""
+            text = f"{names} split {sum(won)}{with_hand}{each}."
+        if self.human_seat not in winners and net[self.human_seat] < 0:
+            text += f" You lose {-net[self.human_seat]}."
+        return text
 
-    def human_action(self, action_id):
-        if self._hand_over or not self.awaiting_human:
-            return self.view()
-        action_id = int(action_id)
-        if not self._mask[action_id]:
-            return self.view()  # ignore illegal clicks defensively
-        self._record_action(self.human_seat, action_id)
-        self.env.step(action_id)
-        if self.env.is_over():
-            self._finish_hand()
-        elif self.awaiting_human:
-            _, self._mask = self._obs_mask_for(self.human_seat)
-        return self.view()
+    def standing(self):
+        """How the person is doing, for example "After 14 hands you are 120 chips down"."""
+        hands = self.hand_no if self.result else self.hand_no - 1
+        if hands < 1:
+            return ""
+        direction = "up" if self.bankroll > 0 else "down"
+        noun = "chip" if abs(self.bankroll) == 1 else "chips"
+        chips = f"{abs(self.bankroll)} {noun} {direction}" if self.bankroll else "even"
+        return f"After {hands} hand{'s' if hands > 1 else ''} you are {chips}."
 
-    # -------------------------------------------------------------------- views
+    # What the page is told
+
     def view(self):
-        g = self.game
-        current = self._current()
-        players = []
-        for i, p in enumerate(g.players):
-            players.append(
-                {
-                    "seat": i,
-                    "is_human": i == self.human_seat,
-                    "stack": int(p.remained_chips),
-                    "bet": int(p.in_chips),
-                    "folded": "FOLDED" in str(p.status),
-                    "is_button": i == g.dealer_id,
-                    "is_current": i == current,
-                    "last_action": self.last_actions.get(i),
-                }
-            )
-        pot = sum(INIT_CHIPS - p.remained_chips for p in g.players)
-        legal = []
-        if self.awaiting_human:
-            legal = [
-                {"id": int(a), "label": ACTION_LABELS[int(a)]}
-                for a in np.flatnonzero(self._mask)
-            ]
+        over = self.result is not None
+        won = self.result["won"] if over else [0] * self.num_players
+        bets = [0] * self.num_players if over else self._bets()
+        pot = 0 if over else sum(self._paid())  # the winner has it by then
+        turn = self.env.get_player_id() if self.waiting_for in ("bot", "you") else None
         return {
             "type": "state",
-            "hand_no": self.hand_no,
-            "num_players": self.num_players,
-            "human_seat": self.human_seat,
-            "button": g.dealer_id,
-            "stage": _stage_name(len(g.public_cards)),
-            "pot": int(pot),
-            "board": [card_to_dict(c.get_index()) for c in g.public_cards],
-            "human_cards": [card_to_dict(c.get_index()) for c in g.players[self.human_seat].hand],
-            "players": players,
-            "current": current,
-            "awaiting_human": self.awaiting_human,
-            "legal_actions": legal,
-            "hand_over": self._hand_over,
-            "result": self.last_result,
-            "bankroll_bb": round(self.bankroll_bb, 1),
+            "hand": self.hand_no,
+            "street": self._street(),
+            "board": self._board(),
+            "pot": pot,
+            "collected": pot - sum(bets),
+            "decision": self.decision,
+            "to_call": self._to_call() if self.waiting_for == "you" else 0,
+            "button": self.button,
+            "you": self.human_seat,
+            "seats": [
+                {
+                    "name": self.name(seat),
+                    "stack": self._stack(seat) + won[seat],
+                    "bet": bets[seat],
+                    "folded": self.folded(seat),
+                    "all_in": player.status == PlayerStatus.ALLIN,
+                    "turn": seat == turn,
+                    "said": self.said.get(seat),
+                    "cards": self._cards(seat) if self._can_see(seat) else None,
+                }
+                for seat, player in enumerate(self.game.players)
+            ],
+            "choices": self._choices(),
+            "log": self.log if over else [_without_odds(entry) for entry in self.log],
+            "result": self.result,
+            "bankroll": self.bankroll,
+            "standing": self.standing(),
         }
+
+    def _choices(self):
+        """The person's options, each with the chips it takes from their stack."""
+        if self.waiting_for != "you":
+            return []
+        legal = self._legal_actions()
+        stack = self._stack(self.human_seat)
+        bet = self._bets()[self.human_seat]
+        pot = sum(self._paid())
+        to_call = self._to_call()
+
+        if not to_call:
+            choices = [_choice(CHECK_CALL, "Check")]
+        elif to_call < stack:
+            choices = [_choice(FOLD, "Fold"), _choice(CHECK_CALL, "Call", to_call, to_call)]
+        else:
+            call = _choice(CHECK_CALL, "Call, all in", stack, stack, label=f"Call {stack}, all in")
+            choices = [_choice(FOLD, "Fold"), call]
+        verb = "Raise to" if max(self._bets()) else "Bet"
+        for action, chips in ((RAISE_HALF_POT, pot // 2), (RAISE_POT, pot)):
+            if action in legal and chips < stack:
+                choices.append(_choice(action, verb, bet + chips, chips))
+        if ALL_IN in legal:
+            choices.append(_choice(ALL_IN, "All in", stack, stack, label=f"All in for {stack}"))
+        return choices
+
+    # Small facts about the hand
+
+    def _street(self):
+        return STREETS[self.board_shown]
+
+    def _board(self):
+        return [card.get_index() for card in self.game.public_cards[: self.board_shown]]
+
+    def _cards(self, seat):
+        return [card.get_index() for card in self.game.players[seat].hand]
+
+    def _can_see(self, seat):
+        """Your own cards, those of players who are all in and called, and all of them afterwards."""
+        shown = self.cards_up and not self.folded(seat)
+        return seat == self.human_seat or shown or self.result is not None
+
+    def folded(self, seat):
+        return self.game.players[seat].status == PlayerStatus.FOLDED
+
+    def _still_in(self):
+        return [seat for seat in range(self.num_players) if not self.folded(seat)]
+
+    def _stack(self, seat):
+        return int(self.game.players[seat].remained_chips)
+
+    def _paid(self):
+        """Chips each seat has put in during the whole hand."""
+        return [int(player.in_chips) for player in self.game.players]
+
+    def _bets(self):
+        """Chips each seat has put in on this street."""
+        return [paid - start for paid, start in zip(self._paid(), self.street_start)]
+
+    def _to_call(self):
+        bets = self._bets()
+        return min(max(bets) - bets[self.human_seat], self._stack(self.human_seat))
+
+    def _legal_actions(self):
+        return [action.value for action in self.game.get_legal_actions()]
+
+
+def _choice(action, verb, amount=None, chips=0, label=None):
+    """One option: `amount` is what the button shows, `chips` is what leaves the stack."""
+    label = label or (verb if amount is None else f"{verb} {amount}")
+    return {"id": action, "verb": verb, "amount": amount, "label": label, "chips": chips}
+
+
+def _without_odds(entry):
+    return {key: value for key, value in entry.items() if key != "odds"}

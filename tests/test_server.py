@@ -1,53 +1,122 @@
-"""End-to-end WebSocket test: connect, play a few hands to completion, and check
-the state messages are well-formed. Uses Starlette's in-process TestClient so no
-real server or `websockets` package is required. Run:
-
-    python -m pytest tests/ -q
-    (or POKER_AI_PACE=0 python tests/test_server.py without pytest)
-"""
+"""Play over the WebSocket, in-process, so no server has to run."""
 
 import os
 
-os.environ.setdefault("POKER_AI_PACE", "0")  # no pacing delay during the test
+os.environ["POKER_AI_PACE"] = "0"  # read when the app is imported
 
+import pytest
 from fastapi.testclient import TestClient
 
-from server.app import app
+import server.app
+
+FOLD, CALL = 0, 1
 
 
-def _recv_until_decision(ws):
-    """Read streamed states until it's the human's turn or the hand is over."""
+@pytest.fixture
+def client():
+    return TestClient(server.app.app)
+
+
+def until_my_turn(ws):
     while True:
-        s = ws.receive_json()
-        assert s["type"] == "state"
-        assert len(s["players"]) == s["num_players"]
-        assert len(s["human_cards"]) == 2
-        if s["awaiting_human"] or s["hand_over"]:
-            return s
+        state = ws.receive_json()
+        if state["choices"] or state["result"]:
+            return state
 
 
-def test_websocket_plays_full_hands():
-    client = TestClient(app)
-    with client.websocket_connect("/ws") as ws:
-        hands_played = 0
-        s = _recv_until_decision(ws)
-        for _ in range(2000):
-            if s["hand_over"]:
-                hands_played += 1
-                assert s["result"] is not None
-                assert "payoffs_bb" in s["result"]
-                if hands_played >= 5:
-                    break
+def choose(ws, state, action=None):
+    action = state["choices"][0]["id"] if action is None else action
+    ws.send_json({"action": action, "decision": state["decision"]})
+
+
+def test_hands_play_to_the_end(client):
+    with client.websocket_connect("/ws?table=a") as ws:
+        for hand in range(1, 6):
+            state = until_my_turn(ws)
+            while not state["result"]:
+                choose(ws, state, state["choices"][-1]["id"])
+                state = until_my_turn(ws)
+            assert state["hand"] == hand
+            assert sum(state["result"]["net"]) == 0
+            ws.send_json({"cmd": "new_hand"})
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["not json", "[]", "3", "{}", '{"action": "x"}', '{"action": 99}', '{"cmd": "nonsense"}'],
+)
+def test_a_bad_message_does_not_end_the_game(client, message):
+    with client.websocket_connect("/ws?table=bad") as ws:
+        state = until_my_turn(ws)
+        ws.send_text(message)
+        assert ws.receive_json() == state
+
+
+def test_a_late_click_does_not_answer_the_next_question(client):
+    with client.websocket_connect("/ws?table=double") as ws:
+        first = until_my_turn(ws)
+        choose(ws, first, CALL)
+        state = until_my_turn(ws)
+        if state["result"]:
+            ws.send_json({"cmd": "new_hand"})
+            state = until_my_turn(ws)
+        choose(ws, first, CALL)
+        assert ws.receive_json() == state
+
+
+def test_skip_runs_the_rest_of_the_hand_at_once(client, monkeypatch):
+    with client.websocket_connect("/ws?table=skip") as ws:
+        state = until_my_turn(ws)
+        monkeypatch.setattr(server.app, "PACE", 60)  # without skip this test would hang
+        choose(ws, state, FOLD)
+        assert not ws.receive_json()["result"]
+        ws.send_json({"cmd": "skip"})
+        assert ws.receive_json()["result"]
+
+
+def test_next_hand_is_refused_while_a_hand_is_running(client):
+    with client.websocket_connect("/ws?table=early") as ws:
+        state = until_my_turn(ws)
+        ws.send_json({"cmd": "new_hand"})
+        assert ws.receive_json() == state
+
+
+def test_refreshing_the_page_keeps_the_hand_and_the_bankroll(client):
+    with client.websocket_connect("/ws?table=refresh") as ws:
+        state = until_my_turn(ws)
+        while not state["result"]:
+            choose(ws, state)
+            state = until_my_turn(ws)
+        ws.send_json({"cmd": "new_hand"})
+        before = until_my_turn(ws)
+    with client.websocket_connect("/ws?table=refresh") as ws:
+        after = ws.receive_json()
+    assert after == before
+    assert after["hand"] == 2
+
+
+def test_two_tabs_get_two_tables(client):
+    with client.websocket_connect("/ws?table=one") as one:
+        with client.websocket_connect("/ws?table=two") as two:
+            assert until_my_turn(one)["seats"][0]["cards"] != until_my_turn(two)["seats"][0]["cards"]
+
+
+def test_starting_over_clears_the_count(client):
+    with client.websocket_connect("/ws?table=money") as ws:
+        state = until_my_turn(ws)
+        while not (state["result"] and state["bankroll"]):
+            if state["result"]:
                 ws.send_json({"cmd": "new_hand"})
-                s = _recv_until_decision(ws)
-            elif s["awaiting_human"]:
-                assert len(s["legal_actions"]) >= 1
-                action = s["legal_actions"][0]["id"]  # just pick the first legal action
-                ws.send_json({"action": action})
-                s = _recv_until_decision(ws)
-        assert hands_played >= 5, f"only completed {hands_played} hands"
-        print(f"OK: played {hands_played} full hands over WebSocket; states well-formed.")
+            else:
+                choose(ws, state, state["choices"][-1]["id"])
+            state = until_my_turn(ws)
+        ws.send_json({"cmd": "start_over"})
+        state = until_my_turn(ws)
+        assert (state["hand"], state["bankroll"]) == (1, 0)
 
 
-if __name__ == "__main__":
-    test_websocket_plays_full_hands()
+@pytest.mark.parametrize("seats", ["1", "7"])
+def test_a_table_the_cloth_has_no_room_for_is_refused(monkeypatch, seats):
+    monkeypatch.setenv("POKER_PLAYERS", seats)
+    with pytest.raises(SystemExit, match="between 2 and 6"):
+        server.app.seats_wanted()

@@ -1,44 +1,29 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Poker RL — Play the Agent</title>
-  <link rel="stylesheet" href="/static/table.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poker RL</title>
+  <link rel="icon" href="/static/chip.svg">
+  <link rel="preload" href="/static/fonts/besley-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/table.css">
+  <script type="module" src="/static/table.js"></script>
 </head>
 <body>
-  <header>
-    <h1>♠ Poker RL <span class="subtitle">6-max No-Limit Hold'em · PPO self-play</span></h1>
-    <div class="stats">
-      <span>Hand <b id="hand-no">–</b></span>
-      <span>Bankroll <b id="bankroll">0.0</b> bb</span>
-      <span class="ai-badge" id="ai-badge">AI: …</span>
-      <button id="reset-bankroll" class="mini">reset bankroll</button>
-    </div>
-  </header>
-
-  <main>
-    <div id="table">
-      <div id="board-area">
-        <div id="stage">–</div>
-        <div id="pot">Pot: 0</div>
-        <div id="board"></div>
-        <div id="result-banner" class="hidden"></div>
-      </div>
-      <!-- seats injected by JS -->
-    </div>
-
-    <div id="action-bar">
-      <div id="status-line">Connecting…</div>
-      <div id="buttons"></div>
-      <button id="next-hand" class="primary hidden">Next hand ▶</button>
-    </div>
+  <!-- table.js adds the seats, and the cloth in front of each one, for as many as are playing -->
+  <main id="cloth">
+    <svg id="line" role="img" aria-label="No-limit hold'em, blinds 1 and 2. 100 chips each, every hand."></svg>
+    <section id="middle" aria-label="The middle of the table">
+      <div id="pot"></div>
+      <div id="board"></div>
+      <div id="message"></div>
+    </section>
+    <section id="moves" aria-label="Your options"></section>
+    <p id="count"></p>
+    <p id="names">A bot’s name is how many steps it trained for.</p>
+    <div id="dealer" class="puck" role="img" aria-label="dealer button"><b>DEALER</b><i>D</i></div>
+    <div id="action" class="puck" aria-hidden="true"><b>ACTION</b></div>
   </main>
-
-  <footer>
-    <span>Discretized bets (½-pot / pot / all-in). Self-play PPO — fun, not GTO-optimal.</span>
-  </footer>
-
-  <script src="/static/table.js"></script>
+  <p id="news" aria-live="polite"></p>
 </body>
 </html>

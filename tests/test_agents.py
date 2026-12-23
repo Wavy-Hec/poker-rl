@@ -1,0 +1,50 @@
+"""The agents report the odds behind their choices. Checked on a real, untrained network."""
+
+import numpy as np
+import pytest
+from sb3_contrib import MaskablePPO
+
+from poker_rl.agents import PolicyAgent, RandomAgent
+from poker_rl.agents.policy_agent import training_age
+from poker_rl.env import NLHESelfPlayEnv, OpponentPool
+
+
+@pytest.fixture(scope="module")
+def model():
+    env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=3, seed=0)
+    return MaskablePPO("MlpPolicy", env, seed=0, device="cpu")
+
+
+def test_random_agent_gives_every_legal_action_the_same_chance():
+    odds = RandomAgent().probabilities(None, np.array([True, True, False, True, True]))
+    assert odds.tolist() == [0.25, 0.25, 0, 0.25, 0.25]
+
+
+def test_policy_never_gives_an_illegal_action_a_chance(model):
+    mask = np.array([True, True, False, False, True])
+    odds = PolicyAgent(model).probabilities(np.zeros(54), mask)
+    assert odds[2] == odds[3] == 0
+    assert odds.sum() == pytest.approx(1)
+    assert (odds[mask] > 0).all()
+
+
+def test_policy_odds_match_how_often_it_really_acts(model):
+    obs, mask = np.zeros(54), np.array([True, True, False, True, True])
+    agent = PolicyAgent(model)
+    acts = np.bincount([agent.act(obs, mask) for _ in range(4000)], minlength=5) / 4000
+    assert agent.probabilities(obs, mask) == pytest.approx(acts, abs=0.03)
+
+
+def test_loaded_agent_is_named_after_its_training_steps(model, tmp_path):
+    model.num_timesteps = 150_000
+    model.save(tmp_path / "early")
+    assert PolicyAgent.load(tmp_path / "early.zip").name == "150k"
+
+
+@pytest.mark.parametrize(
+    "steps, name",
+    [(800, "800"), (60_416, "60k"), (150_000, "150k"), (999_999, "1M"),
+     (1_500_000, "1.5M"), (3_002_368, "3M"), (12_000_000, "12M")],
+)
+def test_training_age_is_short_enough_for_a_name(steps, name):
+    assert training_age(steps) == name
