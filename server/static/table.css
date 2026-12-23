@@ -118,7 +118,7 @@ body {
     "stack name hand" 1fr
     "stack trained hand" 1.05rem
     "stack said hand" 1.5rem
-    "stack amount hand" auto / 5.6rem 7.7rem auto;
+    "stack amount hand" auto / 5.6rem 8.2rem auto;
   column-gap: .75rem;
   align-items: end;
   justify-content: start;
@@ -130,7 +130,7 @@ body {
     "hand name stack" 1fr
     "hand trained stack" 1.05rem
     "hand said stack" 1.5rem
-    "hand amount stack" auto / auto 7.7rem 5.6rem;
+    "hand amount stack" auto / auto 8.2rem 5.6rem;
   justify-content: end;
   text-align: right;
 }
@@ -154,14 +154,15 @@ body {
   color: var(--faded);
 }
 .folded .chips { filter: none; }
-.folded .hand { opacity: .62; }
+.folded .card { --stock: #cddee9; --suit: #3d5162; }
+.folded .card.red { --suit: #aa566c; }
 
 /* Bets lie in front of the cards, inside the line. */
 .bet { display: flex; align-items: flex-end; gap: .5rem; }
 .bet > b { font-size: 1.5rem; font-weight: 800; line-height: 1; }
-.bet.place-1, .bet.place-2 { left: 14.9rem; }
-.bet.place-3, .bet.place-0 { left: calc(50% + .15rem); }
-.bet.place-4, .bet.place-5 { right: 14.9rem; }
+.bet.place-1, .bet.place-2 { left: 15.4rem; }
+.bet.place-3, .bet.place-0 { left: calc(50% + .65rem); }
+.bet.place-4, .bet.place-5 { right: 15.4rem; }
 .bet.place-2, .bet.place-3, .bet.place-4 { top: .9rem; }
 .bet.place-1, .bet.place-0, .bet.place-5 { bottom: .9rem; }
 
@@ -179,7 +180,7 @@ body {
   border-radius: 50%;
   background: var(--stock);
   box-shadow: 0 .22rem 0 #c3bfb2, .18rem .4rem 0 var(--shade);
-  font-size: .67rem;
+  font-size: .6rem;
   font-weight: 800;
   line-height: 1.05;
   text-align: center;
@@ -232,7 +233,7 @@ body {
 .chip-5 .body { fill: var(--five); stroke: var(--five-edge); }
 .chip-1 .body { fill: var(--one); stroke: var(--one-edge); }
 .spots { fill: none; stroke-width: 6; stroke-dasharray: 4.9 9.63; }
-.chip-5 .spots, .chip-5.spots { stroke: var(--five-spot); }
+.chip-5 .spots { stroke: var(--five-spot); }
 .chip-1 .spots { stroke: var(--one-spot); }
 .under.chip-5 .spots { stroke: var(--five-under); }
 .under.chip-1 .spots { stroke: var(--one-under); }
@@ -274,7 +275,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 #history {
   grid-area: middle;
   position: relative;
-  width: 24.6rem;
+  width: 25rem;
   min-height: 0;
   margin: 4.2rem 0 2.8rem calc(50% - 33rem);
 }
@@ -282,8 +283,8 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 .key i { display: inline-block; width: .8rem; height: .8rem; margin-right: .25rem; vertical-align: -.08rem; }
 #history ol {
   display: grid;
-  grid-template-columns: auto auto minmax(3rem, 1fr) auto; /* street, move, bar, percentage */
-  column-gap: .45rem;
+  grid-template-columns: auto minmax(0, max-content) minmax(2.2rem, 1fr) auto; /* street, move, bar, percentage */
+  column-gap: .35rem;
   padding: 0;
   overflow-y: auto;
   list-style: none;
@@ -302,17 +303,18 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   white-space: nowrap;
   scroll-snap-align: start;
 }
+#history li.marked { background: #94bcda; }
 #history b { font-weight: 700; text-align: right; }
-.bar { display: flex; gap: .12rem; height: .64rem; }
+.bar { display: flex; gap: .12rem; height: .62rem; margin-bottom: .24rem; }
 .bar i { position: relative; flex-basis: 0; min-width: .12rem; }
 .bar i, .key i { forced-color-adjust: none; } /* the colours are the message, also in high contrast */
 .made::after { /* the arrow */
   content: "";
   position: absolute;
-  top: calc(100% + .06rem);
+  top: 100%;
   left: 50%;
   border: solid transparent;
-  border-width: 0 .3rem .36rem;
+  border-width: 0 .34rem .36rem;
   border-bottom-color: var(--ink);
   translate: -50%;
 }
@@ -351,7 +353,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #message { top: 1.8rem; bottom: auto; width: auto; font-size: 1.2rem; text-align: center; }
   #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
   #story a { display: inline-block; margin-top: .35rem; padding: .3rem; }
-  #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: .2rem 0 1rem; font-size: .8125rem; }
+  #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: 1rem 0; font-size: .8125rem; } /* below the first screen */
   #print b { display: none; }
   #print p + p { margin-top: 0; }
 
@@ -403,11 +405,11 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .plaque { flex: 1; min-width: 0; height: 4rem; padding: .3rem .1rem; font-size: .9375rem; }
   .plaque b { font-size: 1.375rem; }
   .size { display: none; }
-  .verb::first-letter { text-transform: uppercase; }
+  .verb::first-letter { text-decoration: none; text-transform: uppercase; }
 
-  #history { grid-area: history; width: auto; margin: 0; padding: 1.1rem .4rem 0; }
-  #history:not(:empty) { padding-bottom: 1.2rem; }
-  #history li { height: 1.75rem; }
+  #history { grid-area: history; width: auto; margin: 0; }
+  #history:not(:empty) { padding: 1.1rem .4rem .8rem; }
+  #history li { height: auto; min-height: 1.75rem; line-height: 1.15; white-space: normal; }
   .key { padding-bottom: .7rem; font-size: .78rem; }
   .bar { height: .85rem; }
 }

@@ -115,7 +115,7 @@ function drawMiddle(sameHand) {
 
   show($("#count"), standing && standing + (result ? ` <button class="plain" data-cmd="start_over">Start over</button>` : ""));
   const untrained = seats.some((seat) => seat.trained === "random");
-  show($("#hint"), result ? "A bar shows how often that bot makes each move in that spot. The arrow points at the move it made."
+  show($("#hint"), result ? "The bars show how often a bot makes each move there, the arrow what it did. Point at a line for the numbers."
     : untrained ? "No trained model was found, so the bots play at random."
     : "Steps are training time. More isn’t always better.");
 }
@@ -141,17 +141,19 @@ function drawHistory() {
   const changed = show($("#history"), lines.length
     ? `<p class="key">${key.join("")}</p><ol>${lines.map(row).join("")}</ol><button class="plain more"></button>` : "");
   // On a phone the list is below the table.
-  show($("#story"), lines.length ? `<p>${leastLikely()}</p><a href="#history">See every move</a>` : "");
+  show($("#story"), lines.length ? `<p></p><a href="#history">See every move</a>` : "");
+  if (lines.length) tell(null);
   if (changed) fitHistory();
 }
 
-// Bots that do the same one after the other, and do it equally often, share a line.
+// Up to three bots that do the same one after the other, and do it equally often, share a line.
 function linesOf(log) {
   const lines = [];
   for (const { seat, said, street, action, to_call, chances } of log) {
     const often = chances && percent(chances[action]);
     const last = lines.at(-1);
-    if (often && last?.often === often && last.said === said && last.street === street) last.seats.push(seat);
+    const same = often && last?.often === often && last.said === said && last.street === street;
+    if (same && last.seats.length < 3) last.seats.push(seat);
     else lines.push({ seats: [seat], said, street, action, to_call, chances, often });
   }
   return lines;
@@ -160,8 +162,9 @@ function linesOf(log) {
 function row({ seats, said, street, action, chances, often }, n) {
   const bar = chances?.map((share, m) => (share >= 0.01 || m === action)
     && `<i class="${MOVES[m].look} ${m === action ? "made" : ""}" style="flex-grow: ${share}"></i>`);
+  const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
   return `<li data-line="${n}">
-    <span class="street">${street === lines[n - 1]?.street ? "" : street}</span><span>${who(seats)} ${said}</span>
+    <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
     ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${often}</b>` : ""}</li>`;
 }
 
@@ -180,10 +183,15 @@ function explain({ seats, said, street, to_call, chances }) {
   return `${who(seats)} ${said} ${STREETS[street]}. In that spot ${seats.length > 1 ? "each" : "it"} ${listed(habits)}.`;
 }
 
-function leastLikely() {
+// The sentence under the board is about the least likely move, or about the line that is pointed
+// at. On a phone that one goes below the list, because the board is out of sight there.
+function tell(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
-  const [line] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
-  return line && chanceOf(line) < 0.9 ? `Least likely: ${explain(line)}` : "";
+  const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
+  $("#story p").textContent = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
+  if (pointedAt) $(phone.matches ? "#hint" : "#story p").textContent = explain(pointedAt);
+  const marked = lines.indexOf(pointedAt ?? least);
+  document.querySelectorAll("#history li").forEach((el, n) => el.classList.toggle("marked", n === marked));
 }
 
 // Where the list has no room for every line it ends on a whole one and says how many are left.
@@ -205,11 +213,10 @@ $("#history").addEventListener("click", (event) => {
   if (event.target.closest(".more")) list.scrollTop = list.scrollTop + list.clientHeight < list.scrollHeight ? list.scrollHeight : 0;
 });
 
-// Pointing at a line puts its numbers where the least likely move was.
 for (const type of ["pointerover", "click", "pointerleave"]) {
   $("#history").addEventListener(type, (event) => {
     const line = lines[event.target.closest("[data-line]")?.dataset.line];
-    if (state?.result) $("#story p").textContent = line?.chances ? explain(line) : leastLikely();
+    if (lines.length) tell(line?.chances ? line : null);
   });
 }
 
@@ -227,7 +234,7 @@ function placeButtons(animated) {
   if (marked.length === 1) actionAt = marked[0];
   show($("#action"), result ? "WON" : "TO<br>ACT");
 
-  const aside = actionAt === button && marked.length < 2 ? $("#dealer").offsetWidth * 0.53 : 0;
+  const aside = actionAt === button && marked.length < 2 ? $("#dealer").offsetWidth / 2 : 0;
   const dealer = inFrontOf(button);
   slide($("#dealer"), dealer.x - aside, dealer.farSide, animated);
   const nobody = actionAt === null || marked.length > 1; // before the first move, or in a split

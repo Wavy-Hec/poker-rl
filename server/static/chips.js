@@ -11,7 +11,7 @@ export const pot = (amount) => pile(amount, 8, 5, 0);
 // them. `seat` only varies how the chips are turned.
 function pile(amount, high, abreast, seat, onesLeft) {
   const { across, thick } = chipSize();
-  const lift = Math.round(across * 0.16); // how far a row stands behind the one before it
+  const lift = Math.round(across * 0.12); // how far a row stands behind the one before it
 
   // The ones and the short columns come first, so the tall ones cannot hide them.
   const columns = split(amount, high).reverse().map((column, i) => {

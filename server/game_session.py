@@ -189,8 +189,9 @@ class GameSession:
         else:
             each = f", {won[first]} each" if len({won[seat] for seat in winners}) == 1 else ""
             text = f"{names} split a pot of {sum(won)} with {name_hand(hands[first])}{each}."
-        if self.human_seat not in winners and net[self.human_seat] < 0:
-            text += f" You lost {-net[self.human_seat]}."
+        gain = net[self.human_seat]
+        if gain:
+            text += f" You gained {gain}." if gain > 0 else f" You lost {-gain}."
         return text
 
     def standing(self):

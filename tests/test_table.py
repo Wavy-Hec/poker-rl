@@ -208,7 +208,9 @@ def test_chips_nobody_matched_go_back_and_are_not_winnings():
     session.act(ALL_IN)
     view = run_until(session, None)[-1]
     assert view["result"]["won"] == [5, 0, 0]
-    assert view["result"]["text"] == "You won a pot of 5 because everyone else folded."
+    assert view["result"]["text"] == (
+        "You won a pot of 5 because everyone else folded. You gained 3."
+    )
     assert [seat["stack"] for seat in view["seats"]] == [103, 99, 98]
 
 
@@ -242,7 +244,7 @@ def test_showdown_turns_the_cards_over_and_names_the_winning_hand():
     view = session.view()
     assert view["seats"][1]["cards"] == ["SA", "C5"]
     assert [seat["said"] for seat in view["seats"]] == ["won 6", "pair of fives", "queen high"]
-    assert view["result"]["text"] == "You won a pot of 6 with a pair of kings."
+    assert view["result"]["text"] == "You won a pot of 6 with a pair of kings. You gained 4."
     assert view["result"]["winners"] == [0]
     assert view["result"]["won"] == [6, 0, 0]
     assert view["result"]["net"] == [4, -2, -2]
@@ -288,7 +290,7 @@ def test_an_even_pot_is_split_evenly():
     assert result["won"] == [101, 0, 0, 101, 101]
     assert result["net"] == [1, -1, -2, 1, 1]
     assert result["text"] == (
-        "You, Seat 3 and Seat 4 split a pot of 303 with a royal flush, 101 each."
+        "You, Seat 3 and Seat 4 split a pot of 303 with a royal flush, 101 each. You gained 1."
     )
 
 
@@ -320,7 +322,7 @@ def test_the_kicker_is_named_when_it_decides():
     while session.waiting_for:
         session.act(CALL) if session.waiting_for == "you" else session.advance()
     assert session.view()["result"]["text"] == (
-        "You won a pot of 6 with two pair, tens and fours, ace kicker."
+        "You won a pot of 6 with two pair, tens and fours, ace kicker. You gained 4."
     )
     assert [seat["said"] for seat in session.view()["seats"]] == ["won 6", "two pair", "two pair"]
 
@@ -336,7 +338,7 @@ def test_the_kicker_is_the_card_that_beat_the_best_of_the_others():
     while session.waiting_for:
         session.act(CALL) if session.waiting_for == "you" else session.advance()
     assert session.view()["result"]["text"] == (
-        "You won a pot of 6 with a pair of aces, queen kicker."
+        "You won a pot of 6 with a pair of aces, queen kicker. You gained 4."
     )
 
 
