@@ -1,9 +1,9 @@
 #!/bin/bash
-# Full 6-max self-play run on an L40 GPU node. Submit from the project root:
-#     sbatch scripts/train_l40.sbatch
-# Monitor:  squeue -u $USER   |   tail -f models/train_v2_<jobid>.log
+# The full 6-max run on the cluster. From the project root:
+#     sbatch scripts/train.sbatch
+#     tail -f models/train_v2_<jobid>.log
 #SBATCH --job-name=poker-v2
-#SBATCH --partition=gpul40q
+#SBATCH --partition=kimq
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
