@@ -6,7 +6,7 @@ A poker bot trained with reinforcement learning, and a table in the browser wher
 
 It learned by self-play. During training I froze a copy of the policy every so often and added it to the pool of opponents, so it kept playing against older versions of itself. The training is PPO with action masking (`MaskablePPO` from sb3-contrib), and [RLCard](https://github.com/datamllab/rlcard) deals the cards and runs the betting. On each turn the bot can fold, check or call, raise half the pot, raise the pot, or go all in.
 
-It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It beats the younger version by a little, but loses to players who pick their moves at random.
+It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It beats the younger version by about 0.05 big blinds a hand, but loses about 0.15 to players who pick their moves at random.
 
 ## Setup
 
@@ -14,7 +14,7 @@ It doesn't play well yet. I released two versions from the same run. The one sav
 pip install -r requirements.txt
 ```
 
-To skip training, download both versions from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest). Put `best_model.zip` at `models/nlhe_6max/best_model.zip` and `nlhe_6max_final.zip` at `models/nlhe_6max_final.zip`. The first one is the version from 150,000 steps. That run kept whichever version won the most against random players under that name, and going all in a lot is enough to beat those.
+To skip training, download both versions from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest). Put `best_model.zip` at `models/nlhe_6max/best_model.zip` and `nlhe_6max_final.zip` at `models/nlhe_6max_final.zip`. The first one is the version from 150,000 steps. That run kept whichever version won the most against random players under that name. This says little, because calling every bet already beats them by 2 to 3 big blinds a hand.
 
 If you get a `libstdc++` error, your system library is older than the one matplotlib needs. Run the same command through `scripts/with_env.sh`, which loads conda's copy instead:
 

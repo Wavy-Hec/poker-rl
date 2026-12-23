@@ -84,7 +84,7 @@ def train(cfg: TrainConfig):
     eval_freq = max(cfg.eval_every // cfg.n_envs, 1)
 
     snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every, verbose=1)
-    # Only logged. Beating random players rewards going all in, so it must not pick the model.
+    # Only logged. Even calling every bet beats random players, so it must not pick the model.
     eval_cb = MaskableEvalCallback(
         eval_env,
         n_eval_episodes=cfg.eval_episodes,
