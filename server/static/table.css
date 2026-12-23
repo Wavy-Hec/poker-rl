@@ -247,9 +247,9 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--ink); }
 
 .key { margin-left: .75rem; }
 .key ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 7.1rem); margin-top: .35rem; }
-.key li { white-space: nowrap; }
+.key li { min-height: 3.4rem; line-height: 1.2; white-space: nowrap; }
 .key i { display: block; height: .7rem; margin-bottom: .15rem; }
-.key b { font-weight: 800; }
+.key b { display: block; font-weight: 800; }
 #pot .key { display: none; }
 
 /* ---- Phones, and any window taller than wide: the same table from closer by. The bots stand
@@ -284,6 +284,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--ink); }
   #middle::before { font-size: 3.2rem; }
   #pot { justify-content: center; padding-bottom: .6rem; }
   #pot b { font-size: 2.5rem; }
+  .over #pot { padding-bottom: .2rem; }
   #board { justify-content: center; gap: .35rem; }
   #board .card, .empty { width: 4.2rem; }
   #message { padding: .6rem .6rem 0; font-size: 1.1875rem; text-align: center; }
@@ -333,7 +334,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--ink); }
 
   /* The bars stand upright, side by side under the bot that made them. */
   .front:has(.thoughts) { width: 100%; }
-  .thoughts { display: flex; justify-content: center; gap: .12rem; width: 100%; height: 4.8rem; }
+  .thoughts { display: flex; justify-content: center; gap: .12rem; width: 100%; height: 4.2rem; }
   .thoughts li { display: block; flex: 0 1 .62rem; min-width: 0; height: 100%; }
   .thoughts .did, .thoughts b { display: none; }
   .bar { flex-direction: column-reverse; width: 100%; height: 100%; }
@@ -343,8 +344,9 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--ink); }
 
   #moves .key { display: none; }
   #pot .key { display: block; width: 100%; margin: 0 .5rem; font-size: .8125rem; text-align: center; }
-  #pot .key b { font-size: inherit; }
-  .key ul { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: .25rem; }
+  #pot .key b { font-size: .8125rem; line-height: 1; }
+  .key ul { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: .2rem; }
+  .key li { min-height: 2.6rem; }
   .key i { height: .55rem; margin-bottom: .05rem; }
   .key span { display: none; }
 }

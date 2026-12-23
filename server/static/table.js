@@ -194,8 +194,8 @@ function theKey() {
 // Pointing at a bar puts its numbers into the key.
 function explain(row) {
   const entry = row && state.log[row.dataset.entry];
-  const when = entry?.street === "preflop" ? "Before the flop" : `On the ${entry?.street}`;
-  const text = entry ? `${when} ${state.seats[entry.seat].name} ${entry.said}. It was this likely to` : KEY;
+  const when = entry?.street === "preflop" ? "before the flop" : `on the ${entry?.street}`;
+  const text = entry ? `${state.seats[entry.seat].name} ${when}: ${entry.said}.` : KEY;
   document.querySelectorAll(".key p").forEach((el) => (el.textContent = text));
   document.querySelectorAll(".key b").forEach((el, n) => {
     el.textContent = entry ? percent(entry.odds[n % MOVES.length]) : "";
