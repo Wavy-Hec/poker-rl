@@ -1,15 +1,8 @@
-"""Pool of frozen opponents for self-play.
+"""The opponents in self-play: older copies of the learner, plus some random players.
 
-Holds the latest few policy snapshots plus a random baseline. Each hand, the
-environment samples one opponent per non-hero seat. Sampling mixes the *latest*
-snapshot (to sharpen play against the current strategy) with *older* snapshots
-(to avoid collapse/cycling onto a single exploitable strategy). Before any
-snapshot exists, every opponent is the random baseline so there is a gradient to
-climb.
-
-The pool is a plain in-memory object shared by all (DummyVecEnv) training envs, so
-a snapshot added mid-training by the SnapshotCallback is immediately visible to
-every rollout worker.
+Playing only the newest copy makes training chase its own tail, so each seat gets the newest
+copy, an older one or a random player. All training environments run in one process and share
+one pool, so a copy added during training is used from the next hand on.
 """
 
 import copy
@@ -25,17 +18,16 @@ class OpponentPool:
                  deterministic=False, seed=None):
         self.max_snapshots = max_snapshots
         self.latest_prob = latest_prob
-        # Probability a seat plays the random baseline even when snapshots exist.
-        # Keeping loose-random play in the mix punishes over-folding forever,
-        # guarding against the passive self-play collapse.
+        # Chance of a random player even when copies exist. Loose players keep punishing a
+        # learner that drifts into folding everything.
         self.random_prob = random_prob
         self.deterministic = deterministic
         self._rng = np.random.default_rng(seed)
         self._random = RandomAgent(self._rng)
-        self._snapshots = []  # list[PolicyAgent], oldest first
+        self._snapshots = []  # oldest first
 
     def add_policy(self, policy):
-        """Deep-copy the given (live, training) policy into a frozen snapshot."""
+        """Freeze a copy of the learner and add it to the pool."""
         snap_policy = copy.deepcopy(policy)
         snap_policy.set_training_mode(False)
         self._snapshots.append(PolicyAgent(snap_policy, deterministic=self.deterministic))
@@ -43,7 +35,7 @@ class OpponentPool:
             self._snapshots.pop(0)
 
     def sample(self):
-        """Return one opponent for a single seat for the duration of a hand."""
+        """Pick the opponent for one seat for one hand."""
         if not self._snapshots or self._rng.random() < self.random_prob:
             return self._random
         if self._rng.random() < self.latest_prob:

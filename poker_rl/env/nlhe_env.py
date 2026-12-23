@@ -1,17 +1,8 @@
-"""Single-agent self-play Gymnasium wrapper around RLCard no-limit-holdem.
+"""The poker table as a Gymnasium environment with one learner.
 
-PPO is a single-agent algorithm, but poker is multi-seat. This wrapper hides the
-other seats: the learning policy is the "hero"; every other seat is driven by an
-opponent sampled from the OpponentPool. From the agent's perspective it is an
-ordinary Gymnasium env that emits a hero observation, accepts a hero action, and
-returns a reward only when the hand resolves.
-
-Key choices:
-  * Hero seat rotates each hand (covers all table positions over time).
-  * Reward = hero's net chip change at showdown, normalized to big blinds; 0 on
-    intermediate decisions (sparse, but hands are short so PPO handles it fine).
-  * action_masks() exposes the legal-action mask required by MaskablePPO, which
-    guarantees the agent never selects an illegal action.
+PPO trains a single agent, so the other seats are part of the environment: whenever it is
+not the learner's turn, an opponent from the pool plays. An episode is one hand. The reward
+is what the learner won or lost in big blinds, given once when the hand ends.
 """
 
 import gymnasium as gym
@@ -22,9 +13,8 @@ import rlcard
 
 from ..constants import BIG_BLIND, DEFAULT_NUM_PLAYERS, ENV_ID, INIT_CHIPS, NUM_ACTIONS, OBS_DIM
 
-# Re-deal guard: a hand can end before the hero ever acts (e.g. hero in the big
-# blind and everyone folds — a "walk"). Those episodes carry no hero decision, so
-# we re-deal. Capped to avoid any pathological infinite loop.
+# If everyone folds to the learner in the big blind it wins without a decision. There is
+# nothing to learn from that, so reset() deals again, at most this many times.
 _MAX_REDEALS = 64
 
 
@@ -58,7 +48,6 @@ class NLHESelfPlayEnv(gym.Env):
         self._current_mask = np.ones(NUM_ACTIONS, dtype=bool)
         self._last_obs = np.zeros(OBS_DIM, dtype=np.float32)
 
-    # ------------------------------------------------------------------ helpers
     @staticmethod
     def _obs_and_mask(state):
         obs = np.asarray(state["obs"], dtype=np.float32)
@@ -68,11 +57,7 @@ class NLHESelfPlayEnv(gym.Env):
         return obs, mask
 
     def _advance_to_hero(self):
-        """Step opponent seats until it is the hero's turn or the hand is over.
-
-        Returns True if the hero has a decision to make (and caches its obs/mask),
-        False if the hand ended first.
-        """
+        """Let the opponents play. True once the learner has a decision, False if the hand ended."""
         while not self._env.is_over():
             pid = self._env.get_player_id()
             state = self._env.get_state(pid)
@@ -85,13 +70,13 @@ class NLHESelfPlayEnv(gym.Env):
             self._env.step(action)
         return False
 
-    # ------------------------------------------------------------------ gym API
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         if seed is not None:
             self._np_random_pool = np.random.default_rng(seed)
 
         for _ in range(_MAX_REDEALS):
+            # RLCard never moves the button, so moving the learner covers every position.
             self.hero_id = self._hand_count % self.num_players if self.rotate_hero else 0
             self._hand_count += 1
             self._seat_opponents = {
@@ -106,9 +91,7 @@ class NLHESelfPlayEnv(gym.Env):
 
     def step(self, action):
         action = int(action)
-        # Defensive: if a non-masking caller passes an illegal action, snap to a
-        # legal one (MaskablePPO never triggers this).
-        if not self._current_mask[action]:
+        if not self._current_mask[action]:  # only a caller that ignores the mask gets here
             action = int(np.flatnonzero(self._current_mask)[0])
 
         self._env.step(action)

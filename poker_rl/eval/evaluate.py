@@ -1,13 +1,7 @@
-"""Evaluate a trained agent and report win rate in mbb/hand.
+"""Measure a checkpoint's win rate in thousandths of a big blind per hand (mbb/hand).
 
-Examples (from project root):
-    # vs random opponents
-    python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --episodes 5000
-    # vs an earlier snapshot (self-play progress check)
+    python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip            # against random players
     python -m poker_rl.eval.evaluate --model models/new.zip --opponent models/old.zip
-
-mbb/hand = milli-big-blinds won per hand. Positive means the hero agent is beating
-the opponents; a 95% confidence interval is reported so you can tell signal from noise.
 """
 
 import argparse
@@ -24,7 +18,6 @@ def evaluate(model_path, opponent_path=None, num_players=6, episodes=5000, seed=
 
     pool = OpponentPool(seed=seed)
     if opponent_path is not None:
-        # Load the opponent policy into the pool so every non-hero seat plays it.
         opp = PolicyAgent.load(opponent_path, deterministic=False)
         pool.add_policy(opp.policy)
         label = f"snapshot {opponent_path}"
@@ -39,7 +32,7 @@ def evaluate(model_path, opponent_path=None, num_players=6, episodes=5000, seed=
         action = hero.act(obs, env.action_masks())
         obs, reward, terminated, truncated, _ = env.step(action)
         if terminated or truncated:
-            rewards.append(reward)  # reward is already in big blinds
+            rewards.append(reward)  # in big blinds
             obs, _ = env.reset()
 
     rewards = np.asarray(rewards, dtype=np.float64)

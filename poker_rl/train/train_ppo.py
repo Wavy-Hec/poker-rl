@@ -1,11 +1,8 @@
-"""Train a 6-max NLHE agent with MaskablePPO self-play.
+"""Train the bot by self-play with MaskablePPO.
 
-Run from the project root:
-    python -m poker_rl.train.train_ppo --smoke          # fast 2-player sanity run
-    python -m poker_rl.train.train_ppo                  # full 6-max run
-    python -m poker_rl.train.train_ppo --total-timesteps 1000000 --n-envs 12
-
-Monitor with: tensorboard --logdir models/tb
+    python -m poker_rl.train.train_ppo --smoke    # two players, about a minute
+    python -m poker_rl.train.train_ppo            # the full 6-max run
+    tensorboard --logdir models/tb
 """
 
 import argparse
@@ -30,16 +27,12 @@ def _make_env_fn(opponent_pool, cfg, rank):
             rotate_hero=True,
             seed=cfg.seed + rank,
         )
-        # Monitor records per-episode reward/length so SB3 logs rollout/ep_rew_mean
-        # (training reward, in big blinds) — the main "is it learning" curve.
-        return Monitor(env)
+        return Monitor(env)  # logs rollout/ep_rew_mean, the training reward in big blinds
 
     return _init
 
 
 def build_model(cfg: TrainConfig):
-    # One opponent pool shared across all training envs (in-process DummyVecEnv),
-    # so snapshots added during training are seen by every rollout worker.
     pool = OpponentPool(
         max_snapshots=cfg.pool_max_snapshots,
         latest_prob=cfg.pool_latest_prob,
@@ -47,17 +40,13 @@ def build_model(cfg: TrainConfig):
         seed=cfg.seed,
     )
     venv = DummyVecEnv([_make_env_fn(pool, cfg, i) for i in range(cfg.n_envs)])
-    # Poker rewards are huge and high-variance (a single all-in pot is tens to
-    # hundreds of big blinds), which wrecks value-function fitting. Normalize the
-    # RETURNS (not the obs) by a running std so value targets stay ~unit-scale.
-    # norm_obs=False -> the policy still sees raw obs, so there's no train/serve skew.
+    # One hand can win hundreds of big blinds, far too wide a range for the value network to
+    # fit. Scale the rewards to about one. The observations stay raw, because the web table
+    # feeds the network raw observations too.
     venv = VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=cfg.gamma, clip_reward=10.0)
 
-    # Eval env: hero vs a pool with no snapshots == always random opponents.
-    # SB3's EvalCallback syncs normalization stats between train and eval envs and
-    # requires both to be wrapped the same way, so the eval env must also be a
-    # VecNormalize. We disable reward normalization and freeze the stats
-    # (training=False) so eval/mean_reward is reported in real big blinds/hand.
+    # An empty pool means random opponents. SB3 insists that this environment is wrapped like
+    # the training one, but the scaling is off so that eval/mean_reward is in big blinds.
     eval_pool = OpponentPool(seed=cfg.seed + 9999)
     eval_env = DummyVecEnv([_make_env_fn(eval_pool, cfg, 7777)])
     eval_env = VecNormalize(eval_env, norm_obs=False, norm_reward=False, training=False)
@@ -91,12 +80,11 @@ def train(cfg: TrainConfig):
 
     model, pool, eval_env = build_model(cfg)
 
-    # Callback cadences are measured in callback steps (= timesteps / n_envs).
+    # Callbacks run once per step of all tables together.
     eval_freq = max(cfg.eval_every // cfg.n_envs, 1)
 
     snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every, verbose=1)
-    # vs-random eval is logged for reference only — it saturates and favors
-    # exploitative all-in styles, so it must NOT select the best model.
+    # Only logged. Beating random players rewards going all in, so it must not pick the model.
     eval_cb = MaskableEvalCallback(
         eval_env,
         n_eval_episodes=cfg.eval_episodes,
@@ -107,9 +95,7 @@ def train(cfg: TrainConfig):
         verbose=1,
     )
 
-    # Progress metric: win rate vs a frozen earlier self (non-saturating, unlike
-    # vs-random). Uses its own raw env + a pool that holds only the frozen baseline.
-    # This callback owns best_model.zip — "best" = strongest vs the frozen self.
+    # Win rate against a frozen earlier copy. This one picks best_model.zip.
     baseline_pool = OpponentPool(seed=cfg.seed + 4242)
     baseline_env = NLHESelfPlayEnv(
         opponent_pool=baseline_pool, num_players=cfg.num_players, seed=cfg.seed + 4242
@@ -126,7 +112,7 @@ def train(cfg: TrainConfig):
 
     ent_cb = EntropyAnnealCallback(start=cfg.ent_coef_start, end=cfg.ent_coef)
 
-    # Periodic on-disk checkpoints for offline snapshot-vs-snapshot analysis.
+    # Checkpoints to compare afterwards, and to seat at the web table.
     ckpt_cb = CheckpointCallback(
         save_freq=max(cfg.checkpoint_every // cfg.n_envs, 1),
         save_path=os.path.join(best_dir, "ckpts"),
@@ -143,8 +129,7 @@ def train(cfg: TrainConfig):
 
     final_path = os.path.join(cfg.save_dir, f"{cfg.run_name}_final")
     model.save(final_path)
-    # Save the reward-normalization stats too (only needed to resume training; the
-    # policy uses raw obs, so eval/serving don't need it).
+    # The reward scale is only needed to continue training.
     model.get_vec_normalize_env().save(os.path.join(cfg.save_dir, f"{cfg.run_name}_vecnorm.pkl"))
     print(f"Saved final model to {final_path}.zip")
     print(f"Best-by-eval model (if any) in {best_dir}/best_model.zip")
@@ -170,7 +155,6 @@ def parse_args():
 def main():
     args = parse_args()
     cfg = smoke() if args.smoke else TrainConfig()
-    # Apply any explicit CLI overrides on top of the chosen preset.
     overrides = {
         "num_players": args.num_players,
         "total_timesteps": args.total_timesteps,
