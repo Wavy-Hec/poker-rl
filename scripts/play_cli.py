@@ -22,6 +22,10 @@ def show(cards):
     return " ".join(card[1].replace("T", "10") + SUITS[card[0]] for card in cards)
 
 
+def who(seat):
+    return f"{seat['name']} ({seat['trained']})" if seat["trained"] else seat["name"]
+
+
 def ask(choices):
     menu = "   ".join(f"{number} {choice['label']}" for number, choice in enumerate(choices, 1))
     while True:
@@ -40,7 +44,7 @@ def play_hand(session):
             street = state["street"]
             print(f"\n{street.capitalize()}  {show(state['board'])}".rstrip())
         for entry in state["log"][printed:]:
-            print(f"  {state['seats'][entry['seat']]['name']} ({entry['seat']}) {entry['said']}")
+            print(f"  {who(state['seats'][entry['seat']])} {entry['said']}")
         printed = len(state["log"])
         if session.waiting_for == "you":
             print(f"  You have {show(state['seats'][state['you']]['cards'])}. Pot {state['pot']}.")
@@ -54,14 +58,17 @@ def play_hand(session):
 def main():
     parser = argparse.ArgumentParser(description="Play against the bots in the terminal")
     parser.add_argument("--model", nargs="+", help="checkpoints to play against")
-    parser.add_argument("--players", type=int, default=6)
-    parser.add_argument("--hands", type=int, default=5)
+    parser.add_argument("--players", type=int, default=6, choices=range(2, 7), help="seats, including yours")
+    parser.add_argument("--hands", type=int, default=5, help="hands to play before it stops (default 5)")
     args = parser.parse_args()
 
     paths = args.model or find_checkpoints(ROOT / "models", args.players - 1)
     session = GameSession(bots=[PolicyAgent.load(p) for p in paths], num_players=args.players)
-    for _ in range(args.hands):
-        play_hand(session)
+    try:
+        for _ in range(args.hands):
+            play_hand(session)
+    except (EOFError, KeyboardInterrupt):  # Ctrl-D and Ctrl-C
+        print("\nYou left the table.")
 
 
 if __name__ == "__main__":

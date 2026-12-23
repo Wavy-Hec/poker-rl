@@ -6,23 +6,31 @@
   <title>Poker RL</title>
   <link rel="icon" href="/static/chip.svg">
   <link rel="preload" href="/static/fonts/besley-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/table.css">
-  <script type="module" src="/static/table.js"></script>
+  <!-- v=2 because browsers may still hold the files of the first version under the same names -->
+  <link rel="stylesheet" href="/static/table.css?v=2">
+  <script type="module" src="/static/table.js?v=2"></script>
 </head>
 <body>
-  <!-- table.js adds the seats, and the cloth in front of each one, for as many as are playing -->
+  <!-- table.js adds a seat, and a place for its bet, for everyone who plays -->
   <main id="cloth">
-    <svg id="line" role="img" aria-label="No-limit hold'em, blinds 1 and 2. 100 chips each, every hand."></svg>
+    <svg id="line" aria-hidden="true"></svg>
     <section id="middle" aria-label="The middle of the table">
       <div id="pot"></div>
       <div id="board"></div>
-      <div id="message"></div>
+      <h1 id="message"></h1>
+      <div id="story"></div>
     </section>
+    <section id="history" aria-label="How the hand went"></section>
+    <div id="print">
+      <b>Poker<br>RL</b>
+      <p>No-limit hold’em, no&nbsp;minimum raise.</p>
+      <p>Blinds 1 and 2, 100&nbsp;chips each.</p>
+    </div>
     <section id="moves" aria-label="Your options"></section>
     <p id="count"></p>
-    <p id="names">A bot’s name is how many steps it trained for.</p>
-    <div id="dealer" class="puck" role="img" aria-label="dealer button"><b>DEALER</b><i>D</i></div>
-    <div id="action" class="puck" aria-hidden="true"><b>ACTION</b></div>
+    <p id="hint"></p>
+    <div id="dealer" class="puck" role="img" aria-label="dealer button" hidden><b>DEALER</b><i>D</i></div>
+    <div id="action" class="puck" aria-hidden="true" hidden></div>
   </main>
   <p id="news" aria-live="polite"></p>
 </body>

@@ -1,4 +1,4 @@
-"""The agents report the odds behind their choices. Checked on a real, untrained network."""
+"""The agents report the chances behind their choices. Checked on a real, untrained network."""
 
 import numpy as np
 import pytest
@@ -16,21 +16,21 @@ def model():
 
 
 def test_random_agent_gives_every_legal_action_the_same_chance():
-    odds = RandomAgent().probabilities(None, np.array([True, True, False, True, True]))
-    assert odds.tolist() == [0.25, 0.25, 0, 0.25, 0.25]
+    chances = RandomAgent().probabilities(None, np.array([True, True, False, True, True]))
+    assert chances.tolist() == [0.25, 0.25, 0, 0.25, 0.25]
 
 
 def test_policy_never_gives_an_illegal_action_a_chance(model):
     mask = np.array([True, True, False, False, True])
-    odds = PolicyAgent(model).probabilities(np.zeros(54), mask)
-    assert odds[2] == odds[3] == 0
-    assert odds.sum() == pytest.approx(1)
-    assert (odds[mask] > 0).all()
+    chances = PolicyAgent(model.policy).probabilities(np.zeros(54), mask)
+    assert chances[2] == chances[3] == 0
+    assert chances.sum() == pytest.approx(1)
+    assert (chances[mask] > 0).all()
 
 
-def test_policy_odds_match_how_often_it_really_acts(model):
+def test_policy_chances_match_how_often_it_really_acts(model):
     obs, mask = np.zeros(54), np.array([True, True, False, True, True])
-    agent = PolicyAgent(model)
+    agent = PolicyAgent(model.policy)
     acts = np.bincount([agent.act(obs, mask) for _ in range(4000)], minlength=5) / 4000
     assert agent.probabilities(obs, mask) == pytest.approx(acts, abs=0.03)
 

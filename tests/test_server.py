@@ -13,20 +13,36 @@ FOLD, CALL = 0, 1
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(server.app, "BOTS", [])  # random players, whatever is in models/
     return TestClient(server.app.app)
 
 
 def until_my_turn(ws):
+    """The next state in which something is up to me, or the hand is over."""
     while True:
         state = ws.receive_json()
         if state["choices"] or state["result"]:
             return state
 
 
+def until_asked(ws):
+    """The next question, in another hand if everyone folds before it is my turn."""
+    state = until_my_turn(ws)
+    while state["result"]:
+        ws.send_json({"cmd": "new_hand"})
+        state = until_my_turn(ws)
+    return state
+
+
 def choose(ws, state, action=None):
     action = state["choices"][0]["id"] if action is None else action
     ws.send_json({"action": action, "decision": state["decision"]})
+
+
+def test_the_browser_checks_for_a_newer_page_every_time(client):
+    for path in ("/", "/static/table.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
 
 
 def test_hands_play_to_the_end(client):
@@ -54,19 +70,16 @@ def test_a_bad_message_does_not_end_the_game(client, message):
 
 def test_a_late_click_does_not_answer_the_next_question(client):
     with client.websocket_connect("/ws?table=double") as ws:
-        first = until_my_turn(ws)
+        first = until_asked(ws)
         choose(ws, first, CALL)
-        state = until_my_turn(ws)
-        if state["result"]:
-            ws.send_json({"cmd": "new_hand"})
-            state = until_my_turn(ws)
+        state = until_asked(ws)
         choose(ws, first, CALL)
         assert ws.receive_json() == state
 
 
 def test_skip_runs_the_rest_of_the_hand_at_once(client, monkeypatch):
     with client.websocket_connect("/ws?table=skip") as ws:
-        state = until_my_turn(ws)
+        state = until_asked(ws)
         monkeypatch.setattr(server.app, "PACE", 60)  # without skip this test would hang
         choose(ws, state, FOLD)
         assert not ws.receive_json()["result"]
@@ -76,7 +89,7 @@ def test_skip_runs_the_rest_of_the_hand_at_once(client, monkeypatch):
 
 def test_next_hand_is_refused_while_a_hand_is_running(client):
     with client.websocket_connect("/ws?table=early") as ws:
-        state = until_my_turn(ws)
+        state = until_asked(ws)
         ws.send_json({"cmd": "new_hand"})
         assert ws.receive_json() == state
 
@@ -104,7 +117,7 @@ def test_two_tabs_get_two_tables(client):
 def test_starting_over_clears_the_count(client):
     with client.websocket_connect("/ws?table=money") as ws:
         state = until_my_turn(ws)
-        while not (state["result"] and state["bankroll"]):
+        while not state["result"] or "even" in state["standing"]:
             if state["result"]:
                 ws.send_json({"cmd": "new_hand"})
             else:
@@ -112,7 +125,7 @@ def test_starting_over_clears_the_count(client):
             state = until_my_turn(ws)
         ws.send_json({"cmd": "start_over"})
         state = until_my_turn(ws)
-        assert (state["hand"], state["bankroll"]) == (1, 0)
+        assert (state["hand"], state["standing"]) == (1, "")
 
 
 @pytest.mark.parametrize("seats", ["1", "7"])

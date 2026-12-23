@@ -9,7 +9,7 @@ WORDS = "two three four five six seven eight nine ten jack queen king ace".split
 
 def name_hand(cards):
     """Name the best five of the given cards. A card is suit then rank, for example "SA"."""
-    kind, ranks = max(_strength(five) for five in combinations(cards, 5))
+    kind, ranks = _best(cards)
     one = [WORDS[rank] for rank in ranks]
     many = [word + ("es" if word == "six" else "s") for word in one]
     if kind == 8 and one[0] == "ace":
@@ -25,6 +25,21 @@ def name_hand(cards):
         1: f"a pair of {many[0]}",
         0: f"{one[0]} high",
     }[kind]
+
+
+def kicker(winner, losers):
+    """The card that beat the best of the losers, or None if their hands have different names."""
+    closest = max(losers, key=_best)
+    if name_hand(closest) != name_hand(winner):
+        return None
+    for ours, theirs in zip(_best(winner)[1], _best(closest)[1]):
+        if ours != theirs:
+            return WORDS[ours]
+    return None
+
+
+def _best(cards):
+    return max(_strength(five) for five in combinations(cards, 5))
 
 
 def _strength(five):

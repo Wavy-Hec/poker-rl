@@ -9,7 +9,9 @@ import pytest
 from rlcard.games.base import Card
 
 from server.game_session import GameSession
-from server.hand_names import name_hand
+from server.hand_names import kicker, name_hand
+
+ROYAL_BOARD = "SA SK SQ SJ ST"  # the best hand is on the table, so nobody can beat anybody
 
 FOLD, CALL, HALF, POT, ALL_IN = range(5)
 
@@ -68,11 +70,23 @@ def test_button_moves_one_seat_every_hand():
     assert buttons == [(first + i) % 3 for i in range(6)]
 
 
+def test_with_two_players_the_button_has_the_small_blind_and_acts_last_after_the_flop():
+    session = table([Scripted()], button=0)
+    assert [seat["said"] for seat in session.view()["seats"]] == ["small blind", "big blind"]
+    assert [seat["bet"] for seat in session.view()["seats"]] == [1, 2]
+    assert session.waiting_for == "you"
+    session.act(CALL)
+    session.advance()  # the big blind checks
+    session.advance()  # the flop
+    assert session.waiting_for == "bot"
+
+
 def test_last_bot_takes_every_seat_that_is_left():
     session = GameSession(bots=[Scripted(name="150k"), Scripted(name="3M")], num_players=6, seed=0)
     session.new_hand()
-    names = [seat["name"] for seat in session.view()["seats"]]
-    assert names == ["You", "150k", "3M", "3M", "3M", "3M"]
+    seats = session.view()["seats"]
+    assert [seat["trained"] for seat in seats] == [None, "150k", "3M", "3M", "3M", "3M"]
+    assert [seat["name"] for seat in seats] == ["You", "Seat 1", "Seat 2", "Seat 3", "Seat 4", "Seat 5"]
 
 
 def test_buttons_say_what_each_choice_costs():
@@ -82,9 +96,9 @@ def test_buttons_say_what_each_choice_costs():
     view = run_until(session, "you")[-1]
     assert view["street"] == "flop"
     assert view["to_call"] == 6
-    assert labels(view) == ["Fold", "Call 6", "Raise to 9", "Raise to 18", "All in for 98"]
+    assert labels(view) == ["Fold", "Call 6", "Small raise to 9", "Big raise to 18", "All in, 98"]
     assert [(c["verb"], c["amount"]) for c in view["choices"]] == [
-        ("Fold", None), ("Call", 6), ("Raise to", 9), ("Raise to", 18), ("All in", 98)
+        ("Fold", ""), ("Call", "6"), ("Small raise", "to 9"), ("Big raise", "to 18"), ("All in", "98")
     ]
 
 
@@ -93,7 +107,7 @@ def test_a_call_that_takes_the_whole_stack_says_so():
     session.act(CALL)
     view = run_until(session, "you")[-1]
     assert labels(view) == ["Fold", "Call 98, all in"]
-    assert (view["choices"][1]["verb"], view["choices"][1]["amount"]) == ("Call, all in", 98)
+    assert (view["choices"][1]["verb"], view["choices"][1]["amount"]) == ("Call, all in", "98")
 
 
 def test_folding_is_not_offered_when_checking_is_free():
@@ -101,7 +115,18 @@ def test_folding_is_not_offered_when_checking_is_free():
     session.act(CALL)
     view = run_until(session, "you")[-1]
     assert view["to_call"] == 0
-    assert labels(view) == ["Check", "Bet 3", "Bet 6", "All in for 98"]
+    assert labels(view) == ["Check", "Small bet of 3", "Big bet of 6", "All in, 98"]
+    assert (view["choices"][1]["verb"], view["choices"][1]["amount"]) == ("Small bet", "3")
+
+
+def test_all_in_counts_what_is_already_in_like_a_raise_does():
+    # The person is in for 2 and seat 2 makes it 8. All in means the other 98 too, so 100.
+    session = table([Scripted(CALL), Scripted(POT)], button=0)
+    session.act(CALL)
+    view = run_until(session, "you")[-1]
+    assert view["to_call"] == 6
+    assert view["choices"][-1]["label"] == "All in, 100"
+    assert view["choices"][-1]["chips"] == 98
 
 
 def test_every_choice_takes_exactly_the_chips_it_shows():
@@ -144,11 +169,11 @@ def test_each_seat_says_only_what_it_did_on_this_street():
     session = table([Scripted(FOLD), Scripted(CALL, POT)], button=0)
     session.act(POT)  # first in, the engine's pot raise makes it 3
     said = [seat["said"] for seat in session.view()["seats"]]
-    assert said == ["raise to 3", "small blind", "big blind"]
+    assert said == ["raised to 3", "small blind", "big blind"]
 
     view = run_until(session, "you")[-1]
     assert view["street"] == "flop"
-    assert [seat["said"] for seat in view["seats"]] == [None, "folds", "bets 7"]
+    assert [seat["said"] for seat in view["seats"]] == [None, "folded", "bet 7"]
 
 
 def test_cards_of_the_bots_stay_hidden_during_the_hand():
@@ -165,11 +190,34 @@ def test_a_pot_nobody_contests_goes_to_the_last_one_in():
     session.act(FOLD)
     view = run_until(session, None)[-1]
     assert view["result"]["winners"] == [1]
-    assert view["result"]["won"] == [0, 12, 0]
-    assert view["result"]["hands"] == {}  # no showdown, so nobody had to name a hand
+    assert view["result"]["won"] == [0, 6, 0]
     assert view["result"]["text"] == (
-        "scripted wins the pot of 12, everyone else folded. You lose 2."
+        "Seat 1 won a pot of 6 because everyone else folded. You lost 2."
     )
+
+
+def test_no_more_cards_are_dealt_once_everyone_else_has_folded():
+    session = table([Scripted(FOLD), Scripted(FOLD)], button=0)
+    session.act(ALL_IN)
+    assert all(view["board"] == [] for view in run_until(session, None))
+
+
+def test_chips_nobody_matched_go_back_and_are_not_winnings():
+    # All in for 100 against blinds of 1 and 2: the pot is those 3 and the 2 that match them.
+    session = table([Scripted(FOLD), Scripted(FOLD)], button=0)
+    session.act(ALL_IN)
+    view = run_until(session, None)[-1]
+    assert view["result"]["won"] == [5, 0, 0]
+    assert view["result"]["text"] == "You won a pot of 5 because everyone else folded."
+    assert [seat["stack"] for seat in view["seats"]] == [103, 99, 98]
+
+
+def test_the_big_blind_wins_the_small_one_when_everyone_folds():
+    session = table([Scripted(FOLD), Scripted()], button=0)
+    session.act(FOLD)
+    view = run_until(session, None)[-1]
+    assert view["result"]["text"] == "Seat 2 won a pot of 2 because everyone else folded."
+    assert [seat["stack"] for seat in view["seats"]] == [100, 99, 101]
 
 
 def test_every_card_is_turned_over_once_the_hand_is_finished():
@@ -193,16 +241,11 @@ def test_showdown_turns_the_cards_over_and_names_the_winning_hand():
         session.act(CALL) if session.waiting_for == "you" else session.advance()
     view = session.view()
     assert view["seats"][1]["cards"] == ["SA", "C5"]
-    assert [seat["said"] for seat in view["seats"]] == ["win 6", "a pair of fives", "queen high"]
-    assert view["result"]["text"] == "You win the pot of 6 with a pair of kings."
+    assert [seat["said"] for seat in view["seats"]] == ["won 6", "pair of fives", "queen high"]
+    assert view["result"]["text"] == "You won a pot of 6 with a pair of kings."
     assert view["result"]["winners"] == [0]
     assert view["result"]["won"] == [6, 0, 0]
     assert view["result"]["net"] == [4, -2, -2]
-    assert view["result"]["hands"] == {
-        "0": "a pair of kings",
-        "1": "a pair of fives",
-        "2": "queen high",
-    }
 
 
 def test_the_pot_is_pushed_to_the_winner():
@@ -230,7 +273,71 @@ def test_split_pot_names_everyone_who_shares_it():
     assert result["winners"] == [0, 1]
     assert result["won"] == [2, 2]
     assert result["net"] == [0, 0]
-    assert result["text"] == "You and scripted split 4 with a straight to the ace, 2 each."
+    assert result["text"] == (
+        "You and Seat 1 split a pot of 4 with a straight to the ace, 2 each."
+    )
+
+
+def test_an_even_pot_is_split_evenly():
+    # Both blinds fold, the other three are all in: 303 chips for three winners.
+    bots = [Scripted(FOLD), Scripted(FOLD), Scripted(ALL_IN), Scripted(CALL)]
+    session = table(bots, button=0, hands={0: "C2 D3", 3: "H2 C3", 4: "C4 D5"}, board=ROYAL_BOARD)
+    run_until(session, "you")
+    session.act(CALL)
+    result = run_until(session, None)[-1]["result"]
+    assert result["won"] == [101, 0, 0, 101, 101]
+    assert result["net"] == [1, -1, -2, 1, 1]
+    assert result["text"] == (
+        "You, Seat 3 and Seat 4 split a pot of 303 with a royal flush, 101 each."
+    )
+
+
+def test_the_odd_chip_goes_to_the_first_winner_after_the_button():
+    bots = [Scripted(FOLD), Scripted(CALL), Scripted(ALL_IN)]
+    session = table(bots, button=0, hands={0: "C2 D3", 2: "H2 C3", 3: "C4 D5"}, board=ROYAL_BOARD)
+    run_until(session, "you")
+    session.act(CALL)
+    result = run_until(session, None)[-1]["result"]
+    assert result["won"] == [100, 0, 101, 100]
+    assert result["text"] == "You, Seat 2 and Seat 3 split a pot of 301 with a royal flush."
+
+
+def test_all_in_is_said_in_words_that_fit_a_sentence():
+    session = table([Scripted(POT), Scripted(ALL_IN)], button=0)
+    session.act(CALL)
+    session.advance()  # the small blind puts in the pot of 5 on top of its 1
+    session.advance()
+    assert [seat["said"] for seat in session.view()["seats"]] == ["called 2", "raised to 6", "went all in"]
+
+
+def test_the_kicker_is_named_when_it_decides():
+    session = table(
+        [Scripted(), Scripted()],
+        button=0,
+        hands={0: "DA CK", 1: "DJ CQ", 2: "C2 D3"},
+        board="H4 S8 CT DT C4",
+    )
+    while session.waiting_for:
+        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    assert session.view()["result"]["text"] == (
+        "You won a pot of 6 with two pair, tens and fours, ace kicker."
+    )
+    assert [seat["said"] for seat in session.view()["seats"]] == ["won 6", "two pair", "two pair"]
+
+
+def test_the_kicker_is_the_card_that_beat_the_best_of_the_others():
+    # Seat 2 has a king as well, so it is the queen that wins.
+    session = table(
+        [Scripted(), Scripted()],
+        button=0,
+        hands={0: "DK CQ", 1: "DJ CT", 2: "HK C9"},
+        board="SA HA D7 C4 S2",
+    )
+    while session.waiting_for:
+        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    assert session.view()["result"]["text"] == (
+        "You won a pot of 6 with a pair of aces, queen kicker."
+    )
 
 
 def test_the_table_keeps_count_of_how_you_are_doing():
@@ -256,10 +363,19 @@ def test_all_in_board_is_dealt_one_street_at_a_time_with_the_cards_face_up():
     views = run_until(session, None)
     boards = [len(view["board"]) for view in views]
     assert [n for i, n in enumerate(boards) if n not in boards[:i]] == [0, 3, 4, 5]
-    called = next(v for v in views if v["seats"][2]["all_in"])
+    called = next(v for v in views if v["seats"][1]["cards"])
     assert called["result"] is None and called["board"] == []
     assert called["seats"][1]["cards"] == ["SA", "HA"]
     assert called["seats"][2]["cards"] == ["C7", "D2"]
+
+
+def test_cards_of_a_folded_bot_stay_hidden_while_the_others_are_all_in():
+    session = table([Scripted(FOLD), Scripted(CALL), Scripted(ALL_IN)], button=0)
+    run_until(session, "you")
+    session.act(FOLD)
+    views = [view for view in run_until(session, None) if not view["result"]]
+    assert any(view["seats"][2]["cards"] for view in views)
+    assert all(view["seats"][1]["cards"] is None for view in views)
 
 
 def test_what_a_bot_was_thinking_is_sent_only_after_the_hand():
@@ -270,13 +386,11 @@ def test_what_a_bot_was_thinking_is_sent_only_after_the_hand():
     session = table([Half(), Half()], button=0)
     session.act(CALL)
     while session.waiting_for:
-        assert all("odds" not in entry for entry in session.view()["log"])
+        assert all("chances" not in entry for entry in session.view()["log"])
         session.act(CALL) if session.waiting_for == "you" else session.advance()
     log = session.view()["log"]
-    assert [e["odds"] for e in log if e["seat"] != 0] == [[0.25, 0.75, 0, 0, 0]] * len(
-        [e for e in log if e["seat"] != 0]
-    )
-    assert all("odds" not in e for e in log if e["seat"] == 0)
+    assert all(e["chances"] == [0.25, 0.75, 0, 0, 0] for e in log if e["seat"] != 0)
+    assert all("chances" not in e for e in log if e["seat"] == 0)
 
 
 def test_illegal_or_early_actions_change_nothing():
@@ -310,6 +424,19 @@ def test_illegal_or_early_actions_change_nothing():
 )
 def test_hands_are_named_the_way_people_say_them(cards, name):
     assert name_hand(cards.split()) == name
+
+
+@pytest.mark.parametrize(
+    "winner, loser, card",
+    [
+        ("SA HA D9 C7 S5 H3 D2", "SA HA D8 C7 S5 H3 D2", "nine"),
+        ("SA HK D9 C7 S5 H3 D2", "SA HQ D9 C7 S5 H3 D2", "king"),
+        ("SA HA D9 C9 S5 H4 D2", "SA HA D9 C9 S5 H4 D2", None),  # the same hand
+        ("SA HA D9 C9 S5 H4 D2", "SK HK D9 C9 S5 H4 D2", None),  # the names differ already
+    ],
+)
+def test_kicker_is_the_first_card_that_differs(winner, loser, card):
+    assert kicker(winner.split(), [loser.split()]) == card
 
 
 def test_hand_names_agree_with_the_engine_that_picks_the_winner():

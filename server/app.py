@@ -35,7 +35,10 @@ def seats_wanted():
 
 def load_bots():
     chosen = os.environ.get("POKER_MODEL")
-    paths = [path.strip() for path in chosen.split(",")] if chosen else find_checkpoints(MODELS, PLAYERS - 1)
+    if chosen:
+        paths = [path.strip() for path in chosen.split(",")][: PLAYERS - 1]
+    else:
+        paths = find_checkpoints(MODELS, PLAYERS - 1)
     bots = [PolicyAgent.load(path) for path in paths]
     print("At the table:", ", ".join(bot.name for bot in bots) or "random players, no model found")
     return bots
@@ -46,6 +49,14 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 PLAYERS = seats_wanted()
 BOTS = load_bots()
 TABLES = {}  # table id -> GameSession, so that a refresh finds its hand again
+
+
+@app.middleware("http")
+async def no_stale_pages(request, call_next):
+    """Let browsers ask for a newer file every time, or an update would be mixed with old files."""
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.get("/")
@@ -63,7 +74,7 @@ async def play(ws: WebSocket, table: str = ""):
             try:
                 message = await asyncio.wait_for(ws.receive_text(), pause(session))
                 handle(session, message)
-            except asyncio.TimeoutError:
+            except asyncio.TimeoutError:  # the pause is over and the table moves on
                 session.advance()
             await ws.send_json(session.view())
     except WebSocketDisconnect:

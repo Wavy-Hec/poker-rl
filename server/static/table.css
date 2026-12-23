@@ -1,5 +1,5 @@
-/* The page is the cloth of a card table seen from above. Everything on it is one of three
-   things: ink printed on the cloth, card stock, or chips. */
+/* The page is the cloth of a card table seen from above. Everything on it is ink printed on the
+   cloth, card stock, or something with an edge that lies on it: chips, buttons and plaques. */
 
 @font-face {
   font-family: Besley;
@@ -9,26 +9,37 @@
 
 :root {
   --cloth: #7fadd0;
+  --print: #6a9ac0;  /* the name printed on it */
   --shade: #5c8db3;  /* the cloth right beside something that lies on it */
-  --woven: #75a4c9;  /* the name in the middle of the cloth */
   --ink: #14191f;
-  --faded: #33526d;  /* players who are out of the hand */
+  --faded: #1f3f58;  /* names of players who are out of the hand */
   --stock: #fdfcf8;
   --red: #c4212f;
-  --back: #234a7d;
+  --fold: #3a6a93;
   --action: #f6c52d;
+
+  /* The two chips. Only the top one of a pile has clear spots, or a stack looks like static. */
+  --five: #c4212f;
+  --five-edge: #7d0f1a;
+  --five-spot: #fdfcf8;
+  --five-under: #dd8f8d;
+  --one: #f4f1e8;
+  --one-edge: #a19d90;
+  --one-spot: #234a7d;
+  --one-under: #93a4bd;
+  --inlay: #fdfcf8;
+  --numeral: #14191f;
 }
 
 /* The table is one picture, so everything is measured in rem and rem follows the window. */
-html { font-size: clamp(12px, min(1.25vw, 1.98vh), 26px); }
+html { font-size: clamp(12px, min(1.25vw, 1.98vh), 26px); scroll-behavior: smooth; }
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 
 body {
   --chip: 2.75; /* rem across */
-  --abreast: 3;
-  background: var(--cloth);
+  background: var(--cloth) url("cloth.svg");
   color: var(--ink);
   font: 600 1rem/1.25 Besley, Georgia, serif;
 }
@@ -36,115 +47,125 @@ body {
 #drawn-once { position: absolute; width: 0; height: 0; }
 #news { position: absolute; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ---- The table */
+/* ---- The table. Every row has a fixed height, because nothing may move a printed line. */
 
 #cloth {
   position: relative;
   display: grid;
-  /* Every row has a fixed height: the line is printed, so nothing may move it during a hand. */
   grid-template:
     "p2 p3 p4" 8rem
     "middle middle middle" minmax(0, 1fr)
     "p1 p0 p5" 9.4rem
-    "moves moves moves" 5.5rem / 1fr 29.5rem 1fr;
+    "moves moves moves" 6.4rem / 1fr 29.5rem 1fr;
   height: 100vh;
   height: 100dvh;
   min-height: 49rem;
-  padding: 1rem 1.75rem .75rem;
-  overflow: hidden;
+  padding: 1rem 1.75rem 0;
+  overflow: clip;
+  isolation: isolate;
 }
 
-#line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#line { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; } /* under everything */
 #line path { fill: none; stroke: var(--ink); stroke-width: .3125rem; }
-#line #track { stroke: none; }
-#line text { font-size: 1.375rem; text-anchor: middle; dominant-baseline: central; fill: var(--ink); }
 
 #middle {
+  --board: calc(50% - 6.4rem); /* where the board starts, a little right of the centre */
   grid-area: middle;
+  position: relative;
   min-height: 0;
-  display: grid;
-  grid-template:
-    "f2 top f4" minmax(0, 1fr)
-    "f2 board f4" 3.8rem
-    "f1 board f5" 3.8rem
-    "f1 low f5" minmax(0, 1fr) / 1fr 29.5rem 1fr;
-  margin: 2rem 0 1.4rem;
-  padding: 1.7rem 0 1.4rem;
+  margin: 2.2rem 0 1.5rem;
 }
-#middle::before {
-  content: "Poker RL";
-  grid-area: low;
-  place-self: center;
-  color: var(--woven);
-  font-size: 4.25rem;
-  font-weight: 900;
-  line-height: 1;
-}
-#middle.over::before { visibility: hidden; }
+#middle > * { position: absolute; }
 
-#pot { grid-area: top; align-self: end; display: flex; align-items: flex-end; gap: 1rem; padding-bottom: .8rem; }
-#pot b { font-size: 3rem; font-weight: 800; line-height: .9; }
-
-#board { grid-area: board; display: flex; justify-content: space-between; }
+#board { top: calc(50% - 3.8rem); left: var(--board); display: flex; justify-content: space-between; width: 29.5rem; }
 #board .card, .empty { width: 5.4rem; }
-.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--ink); border-radius: .35rem; }
+.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--ink); border-radius: .38rem; }
 
-/* Dealt by hand, so nothing lies perfectly straight. */
-#board :nth-child(2) { rotate: .7deg; }
-#board :nth-child(3) { rotate: -.6deg; }
-#board :nth-child(4) { rotate: .9deg; }
-#board :nth-child(5) { rotate: -.8deg; }
-#board .empty { rotate: none; }
-.hand :first-child { rotate: -1.6deg; }
-.hand :last-child { rotate: 1.3deg; }
-.hand .face-down:first-child { rotate: -5deg; }
-.hand .face-down:last-child { rotate: 4deg; margin-left: -1.1rem; }
+#pot { right: calc(100% - var(--board) + 2rem); bottom: calc(50% - 3.7rem); display: grid; justify-items: end; gap: .9rem; }
+#pot b { font-size: 3rem; font-weight: 800; line-height: .75; }
 
-#message { grid-area: low; padding-top: .9rem; font-size: 1.35rem; font-weight: 800; line-height: 1.25; text-wrap: balance; }
+#message, #story { left: var(--board); }
+#message { bottom: calc(50% + 4.7rem); width: 37rem; font-size: 1.6rem; font-weight: 800; line-height: 1.15; text-wrap: balance; }
+#story { top: calc(50% + 4.7rem); width: 31rem; font-size: 1.0625rem; line-height: 1.3; }
+#story a { display: none; color: inherit; }
 
-#count, #names { position: absolute; bottom: .9rem; max-width: 14rem; font-size: .9375rem; }
+/* The name of the game and the rules of the house, at the right end of the table */
+#print {
+  grid-area: middle;
+  align-self: center;
+  justify-self: end;
+  width: 11rem;
+  margin: 4rem 2.3rem 0 0; /* level with the cards */
+  color: var(--faded);
+  font-size: .9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+#print b { display: block; margin-bottom: .8rem; color: var(--print); font-size: 3.1rem; font-weight: 900; line-height: .92; }
+#print p + p { margin-top: .35rem; }
+
+#count, #hint { position: absolute; bottom: 1.5rem; max-width: 15rem; font-size: .9375rem; text-wrap: balance; }
 #count { left: 1.75rem; }
-#names { right: 1.75rem; text-align: right; }
+#hint { right: 1.75rem; text-align: right; }
+.over #hint { max-width: 20rem; }
+#count .plain { display: block; margin-left: -.4rem; }
 
-/* ---- Seats */
+/* ---- Seats. On the right they are mirrored, so the table is even. */
 
 .seat {
   display: grid;
-  grid-template: "stack name hand" 1fr "stack said hand" auto "stack amount hand" auto / auto minmax(6.4rem, auto) 1fr;
+  grid-template:
+    "stack name hand" 1fr
+    "stack trained hand" 1.05rem
+    "stack said hand" 1.5rem
+    "stack amount hand" auto / 5.6rem 7.7rem auto;
   column-gap: .75rem;
   align-items: end;
+  justify-content: start;
 }
 .place-0 { grid-area: p0; } .place-1 { grid-area: p1; } .place-2 { grid-area: p2; }
 .place-3 { grid-area: p3; } .place-4 { grid-area: p4; } .place-5 { grid-area: p5; }
+.seat.place-4, .seat.place-5 {
+  grid-template:
+    "hand name stack" 1fr
+    "hand trained stack" 1.05rem
+    "hand said stack" 1.5rem
+    "hand amount stack" auto / auto 7.7rem 5.6rem;
+  justify-content: end;
+  text-align: right;
+}
 
-.name { grid-area: name; font-size: 1.375rem; font-weight: 700; line-height: 1.1; }
-.name small { font-size: 1rem; font-weight: 500; }
-.said { grid-area: said; min-height: 1.25rem; max-width: 9.5rem; }
+.name { grid-area: name; font-size: 1.375rem; font-weight: 800; line-height: 1.1; }
+.trained { grid-area: trained; font-size: .9375rem; line-height: 1.1; }
+.said { grid-area: said; white-space: nowrap; }
 .amount { grid-area: amount; font-size: 1.875rem; font-weight: 800; line-height: 1; }
-.stack { grid-area: stack; min-width: calc(var(--chip) * 2rem + 1px); } /* fives and ones */
+.stack { grid-area: stack; display: grid; justify-items: end; } /* the reds always next to the name */
+.place-4 .stack, .place-5 .stack { justify-items: start; }
 .hand { grid-area: hand; display: flex; gap: .3rem; }
-.hand .card { width: 3rem; }
-.place-0 .hand .card { width: 6.5rem; }
-.place-0 .said { max-width: 7.5rem; }
-
-.folded { color: var(--faded); }
-.folded .stack { filter: saturate(.3); opacity: .5; }
-.folded .hand { opacity: .6; }
+.hand > .card { width: 3rem; }
+.place-0 .hand > .card { width: 6.5rem; }
 .won .said { font-weight: 800; }
 
-.front { display: flex; align-items: flex-end; gap: .5rem; justify-self: center; margin: 1.1rem 0; }
-.front > b { font-size: 1.5rem; font-weight: 800; line-height: 1; }
-.front.place-1 { grid-area: f1; align-self: end; }
-.front.place-2 { grid-area: f2; align-self: start; }
-.front.place-3 { grid-area: top; align-self: end; justify-self: end; margin: 0 -5.5rem .8rem 0; } /* clear of the pot */
-.front.place-4 { grid-area: f4; align-self: start; }
-.front.place-5 { grid-area: f5; align-self: end; }
-.front.place-0 { grid-area: low; align-self: end; }
-.over .front.place-1, .over .front.place-2 { justify-self: end; margin: 1rem .9rem; }
-.over .front.place-4, .over .front.place-5 { justify-self: start; margin: 1rem .9rem; }
-.over .front.place-3 { align-self: center; justify-self: center; margin: 0; }
+/* Out of the hand: the stack sinks into the cloth and the cards go pale. */
+.folded {
+  --five: #5587af; --five-edge: #4a7aa1; --five-spot: #7ca8ca; --five-under: #6594ba;
+  --one: #86b1d1; --one-edge: #5f90b6; --one-spot: #5587af; --one-under: #74a2c5;
+  --inlay: #86b1d1; --numeral: #33597a;
+  color: var(--faded);
+}
+.folded .chips { filter: none; }
+.folded .hand { opacity: .62; }
 
-/* ---- The two buttons that travel along the line */
+/* Bets lie in front of the cards, inside the line. */
+.bet { display: flex; align-items: flex-end; gap: .5rem; }
+.bet > b { font-size: 1.5rem; font-weight: 800; line-height: 1; }
+.bet.place-1, .bet.place-2 { left: 14.9rem; }
+.bet.place-3, .bet.place-0 { left: calc(50% + .15rem); }
+.bet.place-4, .bet.place-5 { right: 14.9rem; }
+.bet.place-2, .bet.place-3, .bet.place-4 { top: .9rem; }
+.bet.place-1, .bet.place-0, .bet.place-5 { bottom: .9rem; }
+
+/* ---- Things with an edge: the two round buttons, and the plaques you act with */
 
 .puck {
   position: absolute;
@@ -152,31 +173,76 @@ body {
   left: 0;
   display: grid;
   place-items: center;
-  width: 3.9rem;
-  height: 3.9rem;
+  width: 3.8rem;
+  height: 3.8rem;
+  offset-rotate: 0deg; /* it slides along the line without turning */
   border-radius: 50%;
   background: var(--stock);
-  box-shadow: 0 .2rem 0 #c3bfb2, .2rem .35rem 0 var(--shade);
+  box-shadow: 0 .22rem 0 #c3bfb2, .18rem .4rem 0 var(--shade);
   font-size: .67rem;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
 }
-.puck b { font-weight: 800; }
+#action { background: var(--action); box-shadow: 0 .22rem 0 #b98d0f, .18rem .4rem 0 var(--shade); }
+#action { font-size: .8rem; }
 .puck i { display: none; }
-#action { background: var(--action); box-shadow: 0 .2rem 0 #b98d0f, .2rem .35rem 0 var(--shade); }
+
+/* In a window that is too short for the table your options stay in sight. */
+#moves { grid-area: moves; position: sticky; z-index: 1; bottom: 0; display: flex; justify-content: center; padding-top: .9rem; gap: .7rem; }
+
+.plaque {
+  position: relative;
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+  justify-items: center;
+  min-width: 7.4rem;
+  height: 4.2rem;
+  padding: .35rem .95rem;
+  border: 0;
+  border-radius: .5rem;
+  box-shadow: 0 .22rem 0 var(--edge), .18rem .4rem 0 var(--shade);
+  color: var(--ink);
+  font: 700 1.0625rem/1 Besley, Georgia, serif;
+  cursor: pointer;
+}
+.plaque::before { content: ""; position: absolute; inset: .28rem; border: .09rem solid; border-radius: .3rem; opacity: .3; }
+.plaque b { font-size: 1.5rem; font-weight: 800; }
+.plaque small { font-size: .9375rem; font-weight: 600; }
+.verb::first-letter { text-decoration: underline .09em; text-underline-offset: .14em; } /* the key to press */
+.plaque.fold, .plaque.big, .plaque.all-in, .plaque.small b { color: var(--stock); }
+@media (hover: none) { .verb::first-letter { text-decoration: none; } }
+.plaque:hover { transform: translateY(-.1rem); }
+.plaque:active { transform: translateY(.18rem); box-shadow: 0 .04rem 0 var(--edge), .06rem .12rem 0 var(--shade); }
+
+.plain { border: 0; padding: .25rem .4rem; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+:focus-visible { outline: .2rem solid var(--ink); outline-offset: .3rem; }
+
+/* The five moves, on the plaques, in the bars and in the key */
+.fold { background: var(--fold); --edge: #264c6d; }
+.call { background: var(--stock); --edge: #c3bfb2; }
+.small { background: linear-gradient(var(--stock) 50%, var(--red) 50%); --edge: #86121d; }
+.big { background: var(--red); --edge: #86121d; }
+.all-in { background: var(--ink); --edge: #000; }
 
 /* ---- Chips and cards */
 
-.chips, .card, .piece { filter: drop-shadow(.125rem .125rem 0 var(--shade)); }
-.chips { display: block; }
-.chip-5 .body { fill: var(--red); stroke: #7d0f1a; }
-.chip-1 .body { fill: #f4f1e8; stroke: #a19d90; }
-.spots { fill: none; stroke: var(--stock); stroke-width: 6; stroke-dasharray: 4.9 9.63; }
-.chip-1 .spots { stroke: var(--back); }
-.inlay { fill: var(--stock); stroke: #7d0f1a; stroke-width: .75; }
-.chip-1 .inlay { stroke: #a19d90; }
-symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--ink); }
+.chips { display: block; filter: drop-shadow(.125rem .125rem 0 var(--shade)); }
+.chip-5 .body { fill: var(--five); stroke: var(--five-edge); }
+.chip-1 .body { fill: var(--one); stroke: var(--one-edge); }
+.spots { fill: none; stroke-width: 6; stroke-dasharray: 4.9 9.63; }
+.chip-5 .spots, .chip-5.spots { stroke: var(--five-spot); }
+.chip-1 .spots { stroke: var(--one-spot); }
+.under.chip-5 .spots { stroke: var(--five-under); }
+.under.chip-1 .spots { stroke: var(--one-under); }
+.inlay { fill: var(--inlay); stroke-width: .75; }
+.chip-5 .inlay { stroke: var(--five-edge); }
+.chip-1 .inlay { stroke: var(--one-edge); }
+symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); }
 .in-flight { position: fixed; z-index: 1; pointer-events: none; }
 
-.card { display: block; flex: none; --suit: var(--ink); }
+.card { display: block; flex: none; filter: drop-shadow(.125rem .125rem 0 var(--shade)); --suit: var(--ink); }
 .card.red { --suit: var(--red); }
 .card text { font-weight: 700; }
 .paper { fill: var(--stock); }
@@ -186,167 +252,162 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--ink); }
 .line.thin { stroke-width: 1.5; }
 .gap { fill: var(--stock); }
 .gapline { fill: none; stroke: var(--stock); stroke-width: 1.4; stroke-linecap: round; }
-.back { fill: var(--back); }
+.back { fill: #234a7d; }
 
-/* ---- The five moves, as buttons and as parts of a bar */
+/* Dealt by hand, so nothing lies perfectly straight. */
+#board > .card:nth-child(2) { rotate: .7deg; }
+#board > .card:nth-child(3) { rotate: -.6deg; }
+#board > .card:nth-child(4) { rotate: .9deg; }
+#board > .card:nth-child(5) { rotate: -.8deg; }
+.hand > .card:first-child { rotate: var(--first, -1.6deg); }
+.hand > .card:last-child { rotate: var(--second, 1.2deg); }
+.hand > .face-down:last-child { margin-left: -1.1rem; }
+.place-1 { --first: -7deg; --second: 1deg; }
+.place-2 { --first: -3deg; --second: 5deg; }
+.place-3 { --first: -5deg; --second: 2.5deg; }
+.place-4 { --first: -2deg; --second: 7deg; }
+.place-5 { --first: -6deg; --second: 3deg; }
+.seat:has(.hand > .card:not(.face-down)) { --first: -1.2deg; --second: 1.4deg; }
 
-.fold { background: var(--cloth); box-shadow: inset 0 0 0 .125rem var(--ink); }
-.call { background: var(--stock); }
-.half { background: linear-gradient(var(--stock) 50%, var(--red) 50%); }
-.pot { background: var(--red); }
-.all-in { background: var(--ink); }
+/* ---- The history of the finished hand */
 
-#moves { grid-area: moves; display: flex; justify-content: center; align-items: end; gap: .625rem; }
-
-.piece {
-  display: grid;
-  align-items: center;
-  justify-items: center;
-  min-width: 7.25rem;
-  height: 4.25rem;
-  padding: .2rem .8rem;
-  border: 0;
-  border-radius: .35rem;
-  color: var(--ink);
-  font: 700 1.0625rem/1 Besley, Georgia, serif;
-  cursor: pointer;
+#history {
+  grid-area: middle;
+  position: relative;
+  width: 24.6rem;
+  min-height: 0;
+  margin: 4.2rem 0 2.8rem calc(50% - 33rem);
 }
-.piece b { font-size: 1.5rem; font-weight: 800; }
-.piece small { font-size: .9375rem; font-weight: 600; }
-.piece u { text-decoration-thickness: .09em; text-underline-offset: .14em; }
-.piece.half b, .piece.pot, .piece.all-in { color: var(--stock); }
-.piece:hover { transform: translateY(-.125rem); }
-.piece:active { transform: translate(.125rem, .125rem); filter: none; }
-
-.plain { border: 0; padding: .25rem .4rem; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
-:focus-visible { outline: .2rem solid var(--ink); outline-offset: .2rem; }
-
-/* ---- What the bots were thinking */
-
-.thoughts {
-  --room: calc(50vh - 17.6rem);
-  --row: min(1.55rem, var(--room) / var(--rows)); /* a busy bot gets thinner rows */
-  list-style: none;
+.key { display: flex; justify-content: space-between; padding-bottom: .5rem; font-size: .8125rem; line-height: 1; }
+.key i { display: inline-block; width: .8rem; height: .8rem; margin-right: .25rem; vertical-align: -.08rem; }
+#history ol {
+  display: grid;
+  grid-template-columns: auto auto minmax(3rem, 1fr) auto; /* street, move, bar, percentage */
+  column-gap: .45rem;
   padding: 0;
-  font-size: min(.9375rem, var(--row) * .86);
-  line-height: 1;
+  overflow-y: auto;
+  list-style: none;
+  scroll-behavior: smooth;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
 }
-.place-3 .thoughts { --room: calc(50vh - 19.9rem); }
-.thoughts li {
+#history li {
   display: grid;
-  grid-template-columns: 6.25rem 7.2rem 2.5rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: .4rem;
-  height: var(--row);
+  height: 1.2rem;
+  font-size: .9375rem;
+  line-height: 1;
+  white-space: nowrap;
+  scroll-snap-align: start;
 }
-.thoughts b { font-weight: 800; }
-.bar { display: flex; align-items: center; height: calc(var(--row) * .72); }
-.bar i { flex-basis: 0; height: 45%; }
-.bar .chosen { height: 100%; }
-.bar .fold { box-shadow: inset 0 0 0 .09rem var(--ink); }
-
-.key { margin-left: .75rem; }
-.key ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 7.1rem); margin-top: .35rem; }
-.key li { min-height: 3.4rem; line-height: 1.2; white-space: nowrap; }
-.key i { display: block; height: .7rem; margin-bottom: .15rem; }
-.key b { display: block; font-weight: 800; }
-#pot .key { display: none; }
+#history b { font-weight: 700; text-align: right; }
+.bar { display: flex; gap: .12rem; height: .64rem; }
+.bar i { position: relative; flex-basis: 0; min-width: .12rem; }
+.bar i, .key i { forced-color-adjust: none; } /* the colours are the message, also in high contrast */
+.made::after { /* the arrow */
+  content: "";
+  position: absolute;
+  top: calc(100% + .06rem);
+  left: 50%;
+  border: solid transparent;
+  border-width: 0 .3rem .36rem;
+  border-bottom-color: var(--ink);
+  translate: -50%;
+}
+.more { position: absolute; bottom: 0; left: 3.7rem; padding: .2rem .4rem; font-size: .9375rem; }
 
 /* ---- Phones, and any window taller than wide: the same table from closer by. The bots stand
-   in a row along the far side, so their stacks compare like the bars of a chart. */
+   in a row along the far side, so their stacks compare like the bars of a chart, and the
+   history comes below the table. */
 
-@media (max-width: 900px), (max-aspect-ratio: 1/1) {
-  html { font-size: clamp(13px, min(4.1vw, 1.9vh), 24px); }
-  body { --chip: 1.85; --abreast: 2; --fifths: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 960px), (max-aspect-ratio: 1/1) {
+  html { font-size: clamp(13px, min(4.1vw, 1.9svh), 24px); }
+  body { --chip: 1.85; --fifths: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
 
   #cloth {
     grid-template:
-      "p1 p2 p3 p4 p5" 13.4rem
-      "middle middle middle middle middle" minmax(0, 1fr)
+      "p1 p2 p3 p4 p5" 14rem
+      "middle middle middle middle middle" max(21.8rem, 100svh - 29.6rem)
       "p0 p0 p0 p0 p0" 7.4rem
-      "moves moves moves moves moves" 4.6rem / var(--fifths);
+      "moves moves moves moves moves" 5.2rem
+      "count count count count count" auto
+      "history history history history history" auto
+      "hint hint hint hint hint" auto
+      "print print print print print" auto / var(--fifths);
     column-gap: .15rem;
-    min-height: 51.5rem;
-    padding: .8rem .5rem 1.7rem;
+    height: auto;
+    min-height: 0;
+    padding: .8rem .5rem 0;
   }
-  #line text { font-size: .95rem; }
 
-  #middle {
-    grid-template:
-      "f1 f2 f3 f4 f5" 5rem
-      "top top top top top" 3.9rem
-      "board board board board board" 5.9rem
-      "low low low low low" minmax(0, 1fr) / var(--fifths);
-    column-gap: .15rem;
-    margin: 1.3rem 0;
-    padding: 1.6rem 0 1rem;
-  }
-  #middle::before { font-size: 3.2rem; }
-  #pot { justify-content: center; padding-bottom: .6rem; }
-  #pot b { font-size: 2.5rem; }
-  .over #pot { padding-bottom: .2rem; }
-  #board { justify-content: center; gap: .35rem; }
+  #middle { margin: 1.4rem 0; }
+  #middle > * { right: 0; left: 0; }
+  #board { top: 6rem; justify-content: center; gap: .35rem; width: auto; }
   #board .card, .empty { width: 4.2rem; }
-  #message { padding: .6rem .6rem 0; font-size: 1.1875rem; text-align: center; }
-  #count, #names { right: 0; bottom: .35rem; left: 0; max-width: none; font-size: .8125rem; text-align: center; }
-  #count:not(:empty) ~ #names { display: none; }
+  #pot { top: 13rem; bottom: auto; display: flex; justify-content: center; align-items: center; gap: .8rem; }
+  #pot b { font-size: 2.6rem; }
+  #message { top: 1.8rem; bottom: auto; width: auto; font-size: 1.2rem; text-align: center; }
+  #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
+  #story a { display: inline-block; margin-top: .35rem; padding: .3rem; }
+  #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: .2rem 0 1rem; font-size: .8125rem; }
+  #print b { display: none; }
+  #print p + p { margin-top: 0; }
 
-  .seat:not(.place-0) {
-    grid-template: "stack" 5.7rem "name" 1.3rem "amount" 1.5rem "said" 2rem "hand" 2.7rem / 1fr;
-    justify-items: center;
+  #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: .8125rem; text-align: center; }
+  #count { grid-area: count; }
+  #count:empty { display: none; }
+  #count .plain { display: inline; }
+  #hint { grid-area: hint; }
+
+  .seat.place-1, .seat.place-2, .seat.place-3, .seat.place-4, .seat.place-5 {
+    grid-template: "stack" 5.6rem "name" 1.35rem "trained" .95rem "said" 1.9rem "amount" 1.3rem "hand" 2.8rem / 1fr;
     align-items: start;
+    justify-content: stretch;
+    justify-items: center;
     text-align: center;
   }
-  .seat:not(.place-0) .stack { min-width: 0; align-self: end; }
-  .name { font-size: 1.125rem; }
-  .seat:not(.place-0) .name small { display: none; }
-  .amount { font-size: 1.25rem; line-height: 1.2; }
-  .said { font-size: .8125rem; line-height: 1.15; }
-  .seat:not(.place-0) .said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .hand { gap: .15rem; }
-  .hand .card { width: 1.85rem; }
+  .seat:not(.place-0) .stack { align-self: end; }
+  .seat:not(.place-0) .hand { align-self: end; gap: .15rem; }
+  .name { font-size: 1.0625rem; }
+  .trained { font-size: .8125rem; line-height: 1; }
+  .seat:not(.place-0) .said { font-size: .74rem; line-height: 1.1; white-space: normal; }
+  .amount { font-size: 1.25rem; }
+  .hand > .card { width: 1.85rem; }
+  .hand > .face-down:last-child { margin-left: -.5rem; }
 
-  .place-0 { justify-self: center; }
-  .place-0 .hand .card { width: 5.1rem; }
+  .seat.place-0 { grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
+  .place-0 .hand > .card { width: 5.1rem; }
   .place-0 .name { font-size: 1.375rem; }
-  .place-0 .amount { font-size: 1.75rem; line-height: 1; }
-  .place-0 .said { font-size: 1rem; }
+  .place-0 .amount { font-size: 1.75rem; }
+  .place-0 .said { line-height: 1.1; white-space: normal; }
 
-  .front { flex-direction: column; align-items: center; gap: .1rem; }
-  .front > b { font-size: 1.125rem; }
-  #middle .front:not(.place-0) { align-self: start; justify-self: center; margin: .25rem 0 0; }
-  .front.place-1 { grid-area: f1; }
-  .front.place-2 { grid-area: f2; }
-  .front.place-3 { grid-area: f3; }
-  .front.place-4 { grid-area: f4; }
-  .front.place-5 { grid-area: f5; }
-  .front.place-0 { flex-direction: row; align-items: end; gap: .4rem; }
+  .bet { flex-direction: column; align-items: center; gap: .15rem; width: 20%; }
+  .bet > b { font-size: 1.0625rem; }
+  #middle .bet:not(.place-0) { top: 1.35rem; right: auto; bottom: auto; }
+  #middle .bet.place-1 { left: 0; }
+  #middle .bet.place-2 { left: 20%; }
+  #middle .bet.place-3 { left: 40%; }
+  #middle .bet.place-4 { left: 60%; }
+  #middle .bet.place-5 { left: 80%; }
+  #middle .bet.place-0 { right: 0; bottom: 1.3rem; left: auto; flex-direction: row; align-items: end; justify-content: center; gap: .4rem; width: 45%; }
 
-  .puck { width: 2.2rem; height: 2.2rem; box-shadow: 0 .15rem 0 #c3bfb2, .1rem .25rem 0 var(--shade); }
+  .puck { width: 2.3rem; height: 2.3rem; box-shadow: 0 .15rem 0 #c3bfb2, .1rem .25rem 0 var(--shade); }
   #action { box-shadow: 0 .15rem 0 #b98d0f, .1rem .25rem 0 var(--shade); }
+  #action { font-size: .56rem; }
   .puck b { display: none; }
-  .puck i { display: block; font-size: 1.1rem; font-style: normal; font-weight: 800; }
+  .puck i { display: block; font-size: 1.1rem; font-style: normal; }
 
-  #moves { gap: .35rem; }
-  .piece { flex: 1; min-width: 0; height: 3.9rem; padding: .15rem; font-size: .9375rem; }
-  .piece b { font-size: 1.375rem; }
-  .piece small { display: none; }
+  #moves { gap: .35rem; padding-top: .5rem; }
+  .plaque { flex: 1; min-width: 0; height: 4rem; padding: .3rem .1rem; font-size: .9375rem; }
+  .plaque b { font-size: 1.375rem; }
+  .size { display: none; }
+  .verb::first-letter { text-transform: uppercase; }
 
-  /* The bars stand upright, side by side under the bot that made them. */
-  .front:has(.thoughts) { width: 100%; }
-  .thoughts { display: flex; justify-content: center; gap: .12rem; width: 100%; height: 4.2rem; }
-  .thoughts li { display: block; flex: 0 1 .62rem; min-width: 0; height: 100%; }
-  .thoughts .did, .thoughts b { display: none; }
-  .bar { flex-direction: column-reverse; width: 100%; height: 100%; }
-  .bar i { width: 45%; height: auto; }
-  .bar .chosen { width: 100%; height: auto; }
-  .bar .half { background: linear-gradient(90deg, var(--stock) 50%, var(--red) 50%); }
-
-  #moves .key { display: none; }
-  #pot .key { display: block; width: 100%; margin: 0 .5rem; font-size: .8125rem; text-align: center; }
-  #pot .key b { font-size: .8125rem; line-height: 1; }
-  .key ul { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: .2rem; }
-  .key li { min-height: 2.6rem; }
-  .key i { height: .55rem; margin-bottom: .05rem; }
-  .key span { display: none; }
+  #history { grid-area: history; width: auto; margin: 0; padding: 1.1rem .4rem 0; }
+  #history:not(:empty) { padding-bottom: 1.2rem; }
+  #history li { height: 1.75rem; }
+  .key { padding-bottom: .7rem; font-size: .78rem; }
+  .bar { height: .85rem; }
 }

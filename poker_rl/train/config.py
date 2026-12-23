@@ -29,7 +29,7 @@ class TrainConfig:
     # Opponents
     snapshot_every: int = 200_000   # steps between freezing a copy of the learner
     pool_max_snapshots: int = 16    # copies to keep
-    pool_latest_prob: float = 0.5   # chance that a copy is the newest one
+    pool_latest_prob: float = 0.5   # chance to take the newest copy, otherwise any of them
     pool_random_prob: float = 0.2   # chance that a seat plays at random instead
 
     # Evaluation

@@ -35,8 +35,8 @@ class BaselineEvalCallback(BaseCallback):
 
     The win rate against random players rewards going all in and stops telling players
     apart early. So the learner is copied once, at `capture_at` steps, and from then on
-    plays `n_eval_episodes` hands against five of that copy every `eval_freq` calls. The
-    best score so far decides which model is kept as best_model.zip.
+    plays `n_eval_episodes` hands with that copy in every other seat, every `eval_freq`
+    calls. The best score so far decides which model is kept as best_model.zip.
     """
 
     def __init__(self, eval_env, ref_pool, eval_freq, n_eval_episodes, capture_at,

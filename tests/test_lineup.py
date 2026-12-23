@@ -34,6 +34,19 @@ def test_the_released_pair_sits_youngest_first(tmp_path, save):
     assert ages(find_checkpoints(tmp_path, seats=5)) == [150_000, 3_000_000]
 
 
+def test_a_single_seat_goes_to_the_most_trained(tmp_path, save):
+    save(tmp_path / "nlhe_6max_final.zip", 3_000_000)
+    save(tmp_path / "nlhe_6max" / "best_model.zip", 150_000)
+    assert ages(find_checkpoints(tmp_path, seats=1)) == [3_000_000]
+
+
+def test_a_broken_file_is_named_and_left_out(tmp_path, save, capsys):
+    save(tmp_path / "nlhe_6max_final.zip", 3_000_000)
+    (tmp_path / "half_a_download.zip").write_bytes(b"PK")
+    assert ages(find_checkpoints(tmp_path, seats=5)) == [3_000_000]
+    assert "half_a_download.zip" in capsys.readouterr().out
+
+
 def test_a_long_run_is_spread_from_its_start_to_its_end(tmp_path, save):
     for million in range(1, 13):
         save(tmp_path / "v2" / "ckpts" / f"step_{million}.zip", million * 1_000_000)

@@ -57,7 +57,7 @@ const BELTS = {
 export const cardName = ([suit, rank]) => `${RANKS[rank] || rank} of ${SUITS[suit].name}`;
 
 // A card with pips or a figure, for the board and your own hand.
-export const card = (code) => draw(code, corner(code) + middle(code));
+export const card = (code) => draw(code, corners(code) + middle(code));
 
 // Only rank and suit, as large as they fit, for the small cards in front of the bots.
 export function smallCard(code) {
@@ -69,7 +69,7 @@ export function smallCard(code) {
 export const cardBack = `<svg class="card face-down" viewBox="0 0 100 140" role="img" aria-label="face-down card">
   <rect class="paper" width="100" height="140" rx="7"/><rect fill="url(#lattice)" x="9" y="10" width="82" height="120"/></svg>`;
 
-// Referred to by every card back, so it has to be on the page once.
+// The pattern on every card back. The backs refer to it, so it has to be on the page once.
 export const cardDefs = `<pattern id="lattice" width="13.67" height="17.14" patternUnits="userSpaceOnUse" x="9" y="10">
   <rect class="back" width="14" height="18"/><path class="gap" d="M6.8 2.6L11.4 8.6L6.8 14.6L2.2 8.6Z"/></pattern>`;
 
@@ -84,27 +84,31 @@ function pip(suit, x, y, size, upsideDown) {
   return `<path class="ink" d="${SUITS[suit].path}" transform="translate(${x} ${y}) ${turn} scale(${size / 100}) translate(-50 -50)"/>`;
 }
 
-function corner([suit, rank]) {
-  const squeeze = "TKQA".includes(rank) ? `textLength="26" lengthAdjust="spacingAndGlyphs"` : "";
-  return `<text class="ink" x="17.5" y="33" font-size="35" text-anchor="middle" ${squeeze}>${rank === "T" ? 10 : rank}</text>`
-    + pip(suit, 17.5, 50, 19);
+// Rank and suit in two corners, the second time upside down.
+function corners([suit, rank]) {
+  // Wide ranks are drawn narrower, and the 10 bolder as well because that thins its strokes.
+  const squeeze = "TKQA".includes(rank) ? `textLength="19" lengthAdjust="spacingAndGlyphs"` : "";
+  const weight = rank === "T" ? `style="font-weight: 900"` : "";
+  const one = `<text class="ink" x="12.5" y="26" font-size="27" text-anchor="middle" ${squeeze} ${weight}>${rank === "T" ? 10 : rank}</text>`
+    + pip(suit, 12.5, 39, 15);
+  return `${one}<g transform="rotate(180 50 70)">${one}</g>`;
 }
 
 function middle([suit, rank]) {
   if (rank === "A") return ace(suit);
   if (COURTS[rank]) return court(rank);
-  const size = rank === "9" || rank === "T" ? 18.5 : 21;
-  return PIPS[rank].map(([column, row]) => pip(suit, 45 + 19 * column, 23 + 94 * row, size, row > 0.5)).join("");
+  return PIPS[rank].map(([column, row]) => pip(suit, 35 + 15 * column, 24 + 92 * row, 17.5, row > 0.5)).join("");
 }
 
+// The figures are drawn around x = 64 and a little too wide, so they are moved and narrowed.
 function court(rank) {
   const half = COURTS[rank];
-  return `${half}<g transform="rotate(180 64 70)">${half}</g>
-    <path class="ink" d="M34 65.5H94V74.5H34Z"/>${BELTS[rank]}<rect class="line" x="33.5" y="5.5" width="61" height="129" rx="2"/>`;
+  return `<g transform="translate(50 0) scale(.82 1) translate(-64 0)">${half}<g transform="rotate(180 64 70)">${half}</g>
+    <path class="ink" d="M34 65.5H94V74.5H34Z"/>${BELTS[rank]}<rect class="line" x="33.5" y="5.5" width="61" height="129" rx="2"/></g>`;
 }
 
 function ace(suit) {
   // The maker's name goes on the ace of spades.
-  const maker = `<text class="gap" x="43" y="85" font-size="9" textLength="38" lengthAdjust="spacingAndGlyphs">Poker RL</text>`;
-  return suit === "S" ? pip(suit, 62, 80, 66) + maker : pip(suit, 62, 80, 54);
+  const maker = `<text class="gap" x="32" y="75" font-size="9" textLength="36" lengthAdjust="spacingAndGlyphs">Poker RL</text>`;
+  return suit === "S" ? pip(suit, 50, 70, 62) + maker : pip(suit, 50, 70, 50);
 }
