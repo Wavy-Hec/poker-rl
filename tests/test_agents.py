@@ -7,6 +7,7 @@ from sb3_contrib import MaskablePPO
 from poker_rl.agents import PolicyAgent, RandomAgent
 from poker_rl.agents.policy_agent import training_age
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
+from server.game_session import GameSession
 
 
 @pytest.fixture(scope="module")
@@ -48,3 +49,12 @@ def test_loaded_agent_is_named_after_its_training_steps(model, tmp_path):
 )
 def test_training_age_is_short_enough_for_a_name(steps, name):
     assert training_age(steps) == name
+
+
+def test_a_network_can_play_whole_hands_at_the_table(model):
+    session = GameSession([PolicyAgent(model.policy)], num_players=3, seed=0)
+    for _ in range(20):
+        session.new_hand()
+        while session.waiting_for:
+            session.act(1) if session.waiting_for == "you" else session.advance()
+        assert sum(session.result["net"]) == 0

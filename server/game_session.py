@@ -98,9 +98,8 @@ class GameSession:
         seat = self.env.get_player_id()
         state = self.env.get_state(seat)
         mask = [action in state["legal_actions"] for action in range(NUM_ACTIONS)]
-        chances = np.asarray(self.bots[seat].probabilities(state["obs"], mask), dtype=np.float64)
-        # The network's 32-bit numbers add up to something like 1.0000001, and choice() wants 1.
-        action = int(self.rng.choice(NUM_ACTIONS, p=chances / chances.sum()))
+        chances = self.bots[seat].probabilities(state["obs"], mask)
+        action = int(self.rng.choice(NUM_ACTIONS, p=chances))
         self._play(seat, action, chances)
 
     def _play(self, seat, action, chances=None):

@@ -350,7 +350,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #board .card, .empty { width: 4.2rem; }
   #pot { top: 13rem; bottom: auto; display: flex; justify-content: center; align-items: center; gap: .8rem; }
   #pot b { font-size: 2.6rem; }
-  #message { top: 1.8rem; bottom: auto; width: auto; font-size: 1.2rem; text-align: center; }
+  #message { top: 1.7rem; bottom: auto; width: auto; font-size: 1.1rem; text-align: center; }
   #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
   #story a { display: inline-block; margin-top: .35rem; padding: .3rem; }
   #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: 1rem 0; font-size: .8125rem; } /* below the first screen */
