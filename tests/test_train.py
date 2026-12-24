@@ -10,6 +10,7 @@ from poker_rl.agents.network import SmallChips
 from poker_rl.constants import FOLD
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.eval.evaluate import evaluate, win_rate
+from poker_rl.eval.exploit import exploit, verdict
 from poker_rl.train.callbacks import SaveVersionsCallback
 from poker_rl.train.config import TrainConfig
 from poker_rl.train.train_ppo import build_model, train
@@ -35,6 +36,7 @@ def built(monkeypatch):
         return built[-1]
 
     monkeypatch.setattr("poker_rl.train.train_ppo.build_model", remember)
+    monkeypatch.setattr("poker_rl.eval.exploit.build_model", remember)
     return built
 
 
@@ -86,6 +88,21 @@ def folder_who_folds(tmp_path):
         model.policy.action_net.bias[FOLD] = 100
     model.save(tmp_path / "folds.zip")
     return tmp_path / "folds.zip"
+
+
+def test_the_exploiter_learns_against_nobody_but_the_bot(tmp_path, folder_who_folds, built):
+    won, _ = exploit(folder_who_folds, tiny(tmp_path), episodes=300)
+    [(learner, opponents, _)] = built
+    assert learner.num_timesteps >= 512
+    for agent in [opponents.sample() for _ in range(100)]:
+        assert agent.probabilities(np.zeros(54), np.ones(5, bool))[FOLD] > 0.99
+    # Whoever doesn't fold takes the blinds of two players who always do.
+    assert 200 < won <= 1250
+
+
+@pytest.mark.parametrize("won, says", [(900, "at least 600"), (200, "proves nothing"), (-450, "proves nothing")])
+def test_only_a_clear_win_counts_as_a_weakness(won, says):
+    assert says in verdict(won, ci95=300)
 
 
 def test_the_same_seed_gives_the_same_score(folder_who_folds, tmp_path):

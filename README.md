@@ -94,13 +94,21 @@ python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --opponent m
 
 This prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy: over 5,000 hands the interval is several hundred wide, too wide to tell these two versions apart.
 
+How much does a bot give away to someone who knows its weaknesses?
+
+```bash
+python -m poker_rl.eval.exploit --model models/nlhe_6max_final.zip
+```
+
+This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more.
+
 ## Code
 
 ```
 poker_rl/env/      the game as a Gymnasium environment, and the opponent pool
 poker_rl/agents/   random baseline and the trained bot
 poker_rl/train/    training loop and config
-poker_rl/eval/     evaluation
+poker_rl/eval/     win rates, and how much a bot gives away
 server/            FastAPI and WebSocket server, the table's rules and who sits at it
 server/static/     the page, in plain JavaScript and CSS
 web/               the table and the bots in JavaScript, for the website
@@ -109,6 +117,6 @@ tests/             run with: python -m pytest tests/ -q
                    (test_web.py needs Node.js; test_site.py needs Chrome and pip install playwright)
 ```
 
-Next I'd like to add a Deep CFR baseline to measure how exploitable the bot is, and difficulty levels that use its older versions.
+Next I'd like to add difficulty levels that use its older versions.
 
 The lettering is [Besley](https://github.com/indestructible-type/Besley) by Owen Earl, under the SIL Open Font License. Everything else is under the MIT license.
