@@ -1,4 +1,4 @@
-"""Training in miniature: who plays against whom, and that the result can be measured."""
+"""Training in miniature: what is saved, when, and that the result can play."""
 
 import numpy as np
 import pytest
@@ -10,8 +10,10 @@ from poker_rl.agents.network import SmallChips
 from poker_rl.constants import FOLD
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.eval.evaluate import evaluate, win_rate
+from poker_rl.train.callbacks import SaveVersionsCallback
 from poker_rl.train.config import TrainConfig
 from poker_rl.train.train_ppo import build_model, train
+from server.lineup import find_checkpoints
 
 
 def tiny(folder):
@@ -19,7 +21,7 @@ def tiny(folder):
     return TrainConfig(
         num_players=3, total_timesteps=512, n_envs=2, n_steps=64, batch_size=64, net_arch=[16], device="cpu",
         snapshot_every=128, eval_every=256, eval_episodes=5, baseline_eval_episodes=5,
-        checkpoint_every=256, save_dir=str(folder), run_name="tiny", tensorboard_log=None,
+        checkpoint_every=256, early_checkpoint_every=128, save_dir=str(folder), run_name="tiny", tensorboard_log=None,
     )
 
 
@@ -36,6 +38,19 @@ def built(monkeypatch):
     return built
 
 
+@pytest.mark.parametrize("tables", [16, 12, 7, 64])
+def test_versions_are_saved_often_at_first_and_then_every_million(tmp_path, tables):
+    saved = []
+    callback = SaveVersionsCallback(tmp_path, TrainConfig.checkpoint_every, TrainConfig.early_checkpoint_every)
+    callback.model = type("Model", (), {"save": lambda self, path: saved.append(path.name)})()
+    for callback.num_timesteps in range(tables, 3_000_000 + tables, tables):
+        assert callback._on_step()
+    steps = [int(name.removeprefix("step_").removesuffix(".zip")) for name in saved]
+    wanted = [*range(100_000, 1_000_001, 100_000), 2_000_000, 3_000_000]
+    assert len(steps) == len(wanted)
+    assert all(0 <= step - want < tables for step, want in zip(steps, wanted))
+
+
 def test_the_learner_plays_against_older_copies_of_itself(tmp_path, built):
     train(tiny(tmp_path))
     [(learner, opponents, _)] = built
@@ -46,6 +61,14 @@ def test_the_learner_plays_against_older_copies_of_itself(tmp_path, built):
     copies = {tuple(agent.probabilities(hand, mask)) for agent in seated if isinstance(agent, PolicyAgent)}
     assert len(copies) == 4  # all of them different, because it learned in between
     assert any(isinstance(agent, RandomAgent) for agent in seated)
+
+
+def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):
+    train(tiny(tmp_path))
+    saved = {path.name for path in (tmp_path / "tiny" / "ckpts").iterdir()}
+    assert saved == {"step_128.zip", "step_256.zip", "step_384.zip", "step_512.zip"}
+    seated = [PolicyAgent.load(path).name for path in find_checkpoints(tmp_path, 3)]
+    assert (seated[0], seated[-1]) == ("128", "512")
 
 
 def test_a_new_bot_sees_small_chips(tmp_path):

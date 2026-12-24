@@ -1,6 +1,7 @@
-"""What happens during training besides PPO: new opponents, progress checks, entropy."""
+"""What happens during training besides PPO: new opponents, progress checks, saving, entropy."""
 
 import os
+from pathlib import Path
 
 import numpy as np
 from stable_baselines3.common.callbacks import BaseCallback
@@ -82,6 +83,31 @@ class BaselineEvalCallback(BaseCallback):
                 rewards.append(reward)
                 obs, _ = self.eval_env.reset()
         return float(np.mean(rewards))
+
+
+class SaveVersionsCallback(BaseCallback):
+    """Save the bot as it is now, every `early_every` steps in the first million and every `every`
+    steps after that.
+
+    Its play changes most in the first million steps, from random to something like poker. The
+    versions from that time make the easier opponents at the web table.
+    """
+
+    def __init__(self, folder, every, early_every, verbose=0):
+        super().__init__(verbose)
+        self.folder = Path(folder)
+        self.every = every
+        self.early_every = early_every
+        self._next = early_every
+
+    def _on_training_start(self) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def _on_step(self) -> bool:
+        if self.num_timesteps >= self._next:
+            self.model.save(self.folder / f"step_{self.num_timesteps}.zip")
+            self._next += self.early_every if self._next < 1_000_000 else self.every
+        return True
 
 
 class EntropyAnnealCallback(BaseCallback):

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, asdict
 class TrainConfig:
     num_players: int = 6
 
-    total_timesteps: int = 12_000_000
+    total_timesteps: int = 3_000_000
     n_envs: int = 16                # tables played side by side in one process
     seed: int = 0
     device: str = "auto"            # GPU if there is one
@@ -36,7 +36,8 @@ class TrainConfig:
     eval_every: int = 100_000            # steps between evaluations
     eval_episodes: int = 2_000           # hands against random players, only logged
     baseline_eval_episodes: int = 2_000  # hands against the frozen copy, picks best_model
-    checkpoint_every: int = 1_000_000    # steps between checkpoints on disk
+    early_checkpoint_every: int = 100_000  # steps between saved versions in the first million
+    checkpoint_every: int = 1_000_000      # and after that
 
     save_dir: str = "models"
     run_name: str = "nlhe_6max_v2"
@@ -58,6 +59,6 @@ def smoke() -> "TrainConfig":
         eval_every=15_000,
         eval_episodes=1_000,
         baseline_eval_episodes=200,
-        checkpoint_every=15_000,
+        early_checkpoint_every=15_000,
         run_name="nlhe_smoke_2p",
     )

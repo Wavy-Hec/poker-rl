@@ -10,13 +10,13 @@ import os
 
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.callbacks import MaskableEvalCallback
-from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
+from stable_baselines3.common.callbacks import CallbackList
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from ..agents.network import SmallChips
 from ..env import NLHESelfPlayEnv, OpponentPool
-from .callbacks import BaselineEvalCallback, EntropyAnnealCallback, SnapshotCallback
+from .callbacks import BaselineEvalCallback, EntropyAnnealCallback, SaveVersionsCallback, SnapshotCallback
 from .config import TrainConfig, smoke
 
 
@@ -113,17 +113,14 @@ def train(cfg: TrainConfig):
 
     ent_cb = EntropyAnnealCallback(start=cfg.ent_coef_start, end=cfg.ent_coef)
 
-    # Checkpoints to compare afterwards, and to seat at the web table.
-    ckpt_cb = CheckpointCallback(
-        save_freq=max(cfg.checkpoint_every // cfg.n_envs, 1),
-        save_path=os.path.join(best_dir, "ckpts"),
-        name_prefix="step",
-        verbose=0,
+    # Versions to compare afterwards, and to seat at the web table.
+    versions_cb = SaveVersionsCallback(
+        os.path.join(best_dir, "ckpts"), every=cfg.checkpoint_every, early_every=cfg.early_checkpoint_every
     )
 
     model.learn(
         total_timesteps=cfg.total_timesteps,
-        callback=CallbackList([snapshot_cb, eval_cb, baseline_cb, ckpt_cb, ent_cb]),
+        callback=CallbackList([snapshot_cb, eval_cb, baseline_cb, versions_cb, ent_cb]),
         tb_log_name=cfg.run_name,
         progress_bar=False,
     )
