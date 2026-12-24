@@ -76,7 +76,7 @@ tensorboard --logdir models/tb
 
 During the first million steps, when its play changes the most, a version is saved every 100,000 steps, and after that every million. They end up in `models/nlhe_6max_v2/ckpts`, where the web table finds them.
 
-A GPU hardly helps, because 85% of the time goes into playing hands.
+The full run takes about an hour on one CPU core. A GPU hardly helps, because 85% of the time goes into playing hands.
 
 The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then the network also divides the two chip numbers it sees by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took much longer to learn what those are worth.
 
@@ -100,7 +100,7 @@ How much does a bot give away to someone who knows its weaknesses?
 python -m poker_rl.eval.exploit --model models/nlhe_6max_final.zip
 ```
 
-This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more.
+This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released bots it wins about 2 big blinds a hand (3M) and about 5 (150k).
 
 ## Code
 

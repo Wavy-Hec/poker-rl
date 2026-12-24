@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, asdict
 class TrainConfig:
     num_players: int = 6
 
-    total_timesteps: int = 3_000_000
+    total_timesteps: int = 3_000_000  # in two test runs the last million hardly made a difference
     n_envs: int = 16                # tables played side by side in one process
     seed: int = 0
     device: str = "auto"            # GPU if there is one
