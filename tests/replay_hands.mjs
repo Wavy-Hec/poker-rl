@@ -8,14 +8,15 @@ const { players, button, hands } = JSON.parse(await new Response(process.stdin).
 const differences = [];
 let views = 0, hand, asked;
 
-const bot = {
-  name: "whimsical",
+const bot = (name) => ({
+  name,
   chances(sees, legal) {
     asked = hand.asked.shift();
-    if (!isDeepStrictEqual([sees, legal], [asked.sees, asked.legal])) differences.push({ sees, legal, asked });
+    const same = isDeepStrictEqual([name, sees, legal], [asked.bot, asked.sees, asked.legal]);
+    if (!same) differences.push({ name, sees, legal, asked });
     return asked.chances;
   },
-};
+});
 
 class Replay extends Game {
   pick() {
@@ -23,7 +24,7 @@ class Replay extends Game {
   }
 }
 
-const game = new Replay([bot], players);
+const game = new Replay([bot("young"), bot("old")], players);
 game.button = (button + players - 1) % players;
 for (hand of hands) {
   game.newHand(hand.deck);
