@@ -185,7 +185,7 @@ def test_the_history_tells_what_the_most_trained_bot_does_with_your_cards(page):
     finish_a_hand(page, "#history li.yours", at_least=1)
     best = json.loads((ROOT / "web" / "bots" / "bots.json").read_text())[-1]["name"]
     line = page.locator("#history li.yours").first
-    assert line.locator("b").text_content() == best
+    assert line.locator("b").text_content() == f"{best} bot"
     assert line.locator(".made").count() == 0  # your move isn't marked in the bot's bar
     assert f"what the {best} bot would do with your cards" in page.text_content("#hint")
     assert "With your cards" not in page.text_content("#story")  # the least likely move is a bot's
