@@ -1,6 +1,6 @@
 """Settings for a training run. The defaults are the full 6-max run."""
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -43,11 +43,8 @@ class TrainConfig:
     run_name: str = "nlhe_6max_v2"
     tensorboard_log: str = "models/tb"
 
-    def asdict(self):
-        return asdict(self)
 
-
-def smoke() -> "TrainConfig":
+def smoke() -> TrainConfig:
     """A two-player run of about a minute, to check that everything works."""
     return TrainConfig(
         num_players=2,

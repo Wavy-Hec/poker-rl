@@ -4,6 +4,8 @@ The bots here play a fixed list of actions and the cards are fixed too, so every
 expected number below was worked out by hand.
 """
 
+import re
+
 import numpy as np
 import pytest
 from rlcard.games.base import Card
@@ -50,6 +52,15 @@ def run_until(session, *stops):
     return views
 
 
+def call_to_the_end(session):
+    """Check or call whenever it is your turn, until the hand is over."""
+    while session.waiting_for:
+        if session.waiting_for == "you":
+            session.act(CALL)
+        else:
+            session.advance()
+
+
 def labels(view):
     return [choice["label"] for choice in view["choices"]]
 
@@ -64,8 +75,7 @@ def test_button_moves_one_seat_every_hand():
     for _ in range(6):
         session.new_hand()
         buttons.append(session.view()["button"])
-        while session.waiting_for:
-            session.act(CALL) if session.waiting_for == "you" else session.advance()
+        call_to_the_end(session)
     first = buttons[0]
     assert buttons == [(first + i) % 3 for i in range(6)]
 
@@ -247,8 +257,7 @@ def test_showdown_turns_the_cards_over_and_names_the_winning_hand():
         hands={0: "CK SK", 1: "SA C5", 2: "S8 S6"},
         board="SQ D5 H4 SJ D9",
     )
-    while session.waiting_for:
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    call_to_the_end(session)
     view = session.view()
     assert view["seats"][1]["cards"] == ["SA", "C5"]
     assert [seat["said"] for seat in view["seats"]] == ["won 6", "pair of fives", "queen high"]
@@ -265,8 +274,7 @@ def test_the_pot_is_pushed_to_the_winner():
         hands={0: "C2 D7", 1: "SA HA", 2: "S8 S6"},
         board="SQ D5 H4 SJ D9",
     )
-    while session.waiting_for:
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    call_to_the_end(session)
     view = session.view()
     assert [seat["stack"] for seat in view["seats"]] == [98, 104, 98]
     assert (view["pot"], view["collected"]) == (0, 0)
@@ -277,8 +285,7 @@ def test_split_pot_names_everyone_who_shares_it():
     session = table(
         [Scripted()], button=1, hands={0: "C2 D3", 1: "H2 S3"}, board="SA HK DQ CJ ST"
     )
-    while session.waiting_for:
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    call_to_the_end(session)
     result = session.view()["result"]
     assert result["winners"] == [0, 1]
     assert result["won"] == [2, 2]
@@ -327,8 +334,7 @@ def test_the_kicker_is_named_when_it_decides():
         hands={0: "DA CK", 1: "DJ CQ", 2: "C2 D3"},
         board="H4 S8 CT DT C4",
     )
-    while session.waiting_for:
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    call_to_the_end(session)
     assert session.view()["result"]["text"] == (
         "You won a pot of 6 with two pair, tens and fours, ace kicker. You gained 4."
     )
@@ -343,8 +349,7 @@ def test_the_kicker_is_the_card_that_beat_the_best_of_the_others():
         hands={0: "DK CQ", 1: "DJ CT", 2: "HK C9"},
         board="SA HA D7 C4 S2",
     )
-    while session.waiting_for:
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    call_to_the_end(session)
     assert session.view()["result"]["text"] == (
         "You won a pot of 6 with a pair of aces, queen kicker. You gained 4."
     )
@@ -353,8 +358,7 @@ def test_the_kicker_is_the_card_that_beat_the_best_of_the_others():
 def test_the_table_keeps_count_of_how_you_are_doing():
     session = table([Scripted()], button=1, hands={0: "SA HA", 1: "C7 D2"}, board="SK HQ D9 C4 S3")
     assert session.view()["standing"] == ""
-    while session.waiting_for:
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+    call_to_the_end(session)
     assert session.view()["standing"] == "After 1 hand you are 2 chips up."
     session.bankroll = -1
     assert session.view()["standing"] == "After 1 hand you are 1 chip down."
@@ -397,7 +401,10 @@ def test_what_a_bot_was_thinking_is_sent_only_after_the_hand():
     session.act(CALL)
     while session.waiting_for:
         assert all("chances" not in entry for entry in session.view()["log"])
-        session.act(CALL) if session.waiting_for == "you" else session.advance()
+        if session.waiting_for == "you":
+            session.act(CALL)
+        else:
+            session.advance()
     log = session.view()["log"]
     assert all(e["chances"] == [0.25, 0.75, 0, 0, 0] for e in log if e["seat"] != 0)
     assert all("chances" not in e for e in log if e["seat"] == 0)
@@ -453,7 +460,7 @@ def test_hand_names_agree_with_the_engine_that_picks_the_winner():
     from rlcard.games.limitholdem.utils import Hand
 
     category = {
-        "high": 1, "a pair": 2, "two pair": 3, "three": 4, "a straight to": 5, "a flush": 6,
+        r"\w+ high$": 1, "a pair": 2, "two pair": 3, "three": 4, "a straight to": 5, "a flush": 6,
         "a full house": 7, "four": 8, "a straight flush": 9, "a royal flush": 9,
     }
     deck = [suit + rank for suit in "SHDC" for rank in "23456789TJQKA"]
@@ -463,7 +470,5 @@ def test_hand_names_agree_with_the_engine_that_picks_the_winner():
         hand = Hand(cards)
         hand.evaluateHand()
         name = name_hand(cards)
-        ours = 1 if name.endswith("high") and "flush" not in name else next(
-            number for words, number in category.items() if name.startswith(words)
-        )
+        ours = next(number for words, number in category.items() if re.match(words, name))
         assert ours == hand.category, (cards, name)

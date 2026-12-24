@@ -81,6 +81,16 @@ def test_the_count_is_the_sum_of_the_hands(page):
     assert "After" not in page.inner_text("#count") or "After 1 hand " in page.inner_text("#count")
 
 
+def test_cards_are_dealt_after_starting_over(page):
+    page.emulate_media(reduced_motion="no-preference")
+    play_until(page, "Next hand")
+    dealt = page.evaluate("""() => {
+        document.querySelector("[data-cmd=start_over]").click();
+        return document.getAnimations().filter(({ effect }) => effect.target.matches(".hand")).length;
+    }""")
+    assert dealt == 6
+
+
 @pytest.mark.parametrize("trouble", [
     "Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('blocked'); } })",
     "sessionStorage['poker-rl'] = '{\"hand\": 3}'",
@@ -132,6 +142,30 @@ def test_the_sentence_about_a_line_of_the_history_is_in_sight(page):
 def is_in_sight(page, sentence):
     boxes = [p.bounding_box() for p in page.locator("p:visible", has_text=sentence).all()]
     return any(box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"] for box in boxes)
+
+
+def test_the_next_hand_stays_in_reach_while_you_read_the_history(page):
+    if page.viewport_size["width"] > 960:
+        pytest.skip("Only a phone has the history below the table.")
+    play_until(page, "Next hand")
+    page.set_viewport_size({"width": 375, "height": 200})  # so low that even a short history has to scroll
+    page.click("text=See every move")
+    button, hint = page.locator("#moves button").bounding_box(), page.locator("#hint").bounding_box()
+    assert 0 <= button["y"] and button["y"] + button["height"] <= hint["y"]
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    assert page.locator("#moves button").bounding_box()["y"] >= 0
+
+
+def test_only_after_reading_the_history_a_new_hand_moves_the_page(page):
+    deal = "() => { document.querySelector('#moves button').click(); return scrollY; }"
+    page.set_viewport_size({"width": 667, "height": 375})  # a phone on its side
+    play_until(page, "Next hand")
+    before = page.evaluate("scrollY")
+    assert page.evaluate(deal) == before
+    play_until(page, "Next hand")
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    page.evaluate(deal)
+    assert page.locator("#board").bounding_box()["y"] > -1
 
 
 def test_a_refresh_finds_the_same_hand_with_both_buttons_beside_each_other(page):

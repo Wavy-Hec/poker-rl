@@ -11,6 +11,5 @@ NUM_ACTIONS = 5
 # in, and the most any player has put in.
 OBS_DIM = 54
 
-DEFAULT_NUM_PLAYERS = 6
 INIT_CHIPS = 100
 BIG_BLIND = 2  # the small blind is 1

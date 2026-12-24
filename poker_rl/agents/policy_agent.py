@@ -20,9 +20,9 @@ class PolicyAgent:
         self._rng = np.random.default_rng()
 
     @classmethod
-    def load(cls, path, deterministic=False):
+    def load(cls, path):
         model = MaskablePPO.load(path, device="cpu")
-        return cls(model.policy, deterministic=deterministic, name=training_age(model.num_timesteps))
+        return cls(model.policy, name=training_age(model.num_timesteps))
 
     def act(self, obs, mask, rng=None):
         chances = self.probabilities(obs, mask)

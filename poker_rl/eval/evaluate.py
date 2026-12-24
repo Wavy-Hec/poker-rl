@@ -18,7 +18,7 @@ def evaluate(model_path, opponent_path=None, num_players=6, episodes=5000, seed=
     opponent = PolicyAgent.load(opponent_path) if opponent_path is not None else None
     mbb, ci95 = win_rate(hero, opponent, num_players, episodes, seed)
 
-    print(f"Hero: {model_path}")
+    print(f"Bot: {model_path}")
     print(f"Opponents: {opponent_path or 'random'}  |  players: {num_players}  |  hands: {episodes}")
     print(f"Win rate: {mbb:+.1f} mbb/hand  (95% CI +/- {ci95:.1f})")
     return mbb, ci95
@@ -34,28 +34,29 @@ def win_rate(hero, opponent, num_players, episodes, seed):
         pool.add(opponent)
     env = NLHESelfPlayEnv(opponent_pool=pool, num_players=num_players, seed=seed)
     rng = np.random.default_rng([seed, 1])  # other random numbers than the opponents get
+    won = np.array(play_hands(env, hero, episodes, rng))
+    standard_error = won.std(ddof=1) / math.sqrt(episodes)
+    return won.mean() * 1000.0, 1.96 * standard_error * 1000.0
 
-    rewards = []
+
+def play_hands(env, hero, episodes, rng=None):
+    """Let `hero` play as the learner and return what it won in each hand, in big blinds."""
+    won = []
     obs, _ = env.reset()
-    while len(rewards) < episodes:
-        action = hero.act(obs, env.action_masks(), rng)
-        obs, reward, terminated, truncated, _ = env.step(action)
-        if terminated or truncated:
-            rewards.append(reward)  # in big blinds
+    while len(won) < episodes:
+        obs, reward, over, _, _ = env.step(hero.act(obs, env.action_masks(), rng))
+        if over:
+            won.append(reward)
             obs, _ = env.reset()
-
-    rewards = np.asarray(rewards, dtype=np.float64)
-    mean_bb = rewards.mean()
-    sem_bb = rewards.std(ddof=1) / math.sqrt(len(rewards))
-    return mean_bb * 1000.0, 1.96 * sem_bb * 1000.0
+    return won
 
 
 def main():
-    p = argparse.ArgumentParser(description="Evaluate an NLHE agent (mbb/hand)")
-    p.add_argument("--model", required=True, help="path to hero model .zip")
-    p.add_argument("--opponent", default=None, help="path to opponent model .zip (default: random)")
+    p = argparse.ArgumentParser(description="Measure what a bot wins, in mbb/hand")
+    p.add_argument("--model", required=True, help="path to the bot's .zip")
+    p.add_argument("--opponent", help="path to the .zip that takes the other seats (default: random players)")
     p.add_argument("--num-players", type=int, default=6)
-    p.add_argument("--episodes", type=int, default=5000)
+    p.add_argument("--episodes", type=int, default=5000, help="hands to play")
     p.add_argument("--seed", type=int, default=123)
     args = p.parse_args()
     evaluate(args.model, args.opponent, args.num_players, args.episodes, args.seed)

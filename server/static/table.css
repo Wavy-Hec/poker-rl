@@ -12,7 +12,7 @@
   --print: #5a8ab0;  /* the name printed on it */
   --shade: #5c8db3;  /* the cloth right beside something that lies on it */
   --ink: #14191f;
-  --faded: #1f3f58;  /* names of players who are out of the hand */
+  --faded: #1f3f58;  /* the finer print on it, and players who are out of the hand */
   --stock: #fdfcf8;
   --red: #c4212f;
   --fold: #3a6a93;
@@ -70,7 +70,7 @@ body {
 }
 
 #line { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; } /* under everything */
-#line path { fill: none; stroke: var(--ink); stroke-width: .3125rem; }
+#line path { fill: none; stroke: var(--faded); stroke-width: .3125rem; }
 
 #middle {
   --board: calc(50% - 6.4rem); /* where the board starts, a little right of the centre */
@@ -83,7 +83,7 @@ body {
 
 #board { top: calc(50% - 3.8rem); left: var(--board); display: flex; justify-content: space-between; width: 29.5rem; }
 #board .card, .empty { width: 5.4rem; }
-.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--ink); border-radius: .38rem; }
+.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--faded); border-radius: .38rem; opacity: .5; }
 
 #pot { right: calc(100% - var(--board) + 2rem); bottom: calc(50% - 3.7rem); display: grid; justify-items: end; gap: .9rem; }
 #pot b { font-size: 3rem; font-weight: 800; line-height: .75; }
@@ -149,6 +149,7 @@ body {
 .hand { grid-area: hand; display: flex; gap: .3rem; }
 .hand > .card { width: 3rem; }
 .place-0 .hand > .card { width: 6.5rem; }
+.place-0 .name { grid-area: trained; } /* yours has no training time, so your name takes that row */
 .place-1 .hand, .place-5 .hand { align-self: start; margin-top: .7rem; } /* near the line, like the others */
 .won .said { font-weight: 800; }
 
@@ -174,7 +175,10 @@ body {
 
 /* ---- Things with an edge: the two round buttons, and the plaques you act with */
 
+.puck, .plaque { box-shadow: 0 .22rem 0 var(--edge), .18rem .4rem 0 var(--shade); }
+
 .puck {
+  --edge: #c3bfb2;
   position: absolute;
   top: 0;
   left: 0;
@@ -185,14 +189,12 @@ body {
   offset-rotate: 0deg; /* it slides along the line without turning */
   border-radius: 50%;
   background: var(--stock);
-  box-shadow: 0 .22rem 0 #c3bfb2, .18rem .4rem 0 var(--shade);
   font-size: .6rem;
   font-weight: 800;
   line-height: 1.05;
   text-align: center;
 }
-#action { background: var(--action); box-shadow: 0 .22rem 0 #b98d0f, .18rem .4rem 0 var(--shade); }
-#action { font-size: .8rem; }
+#action { --edge: #b98d0f; background: var(--action); font-size: .8rem; }
 .puck i { display: none; }
 
 /* In a window that is too short for the table your options stay in sight. The strip they lie on is
@@ -221,7 +223,6 @@ body {
   padding: .35rem .95rem;
   border: 0;
   border-radius: .5rem;
-  box-shadow: 0 .22rem 0 var(--edge), .18rem .4rem 0 var(--shade);
   color: var(--ink);
   font: 700 1.0625rem/1 Besley, Georgia, serif;
   cursor: pointer;
@@ -273,7 +274,6 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 .wash { fill: var(--cloth); }
 .line { fill: none; stroke: var(--suit); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .line.thin { stroke-width: 1.5; }
-.gap { fill: var(--stock); }
 .gapline { fill: none; stroke: var(--stock); stroke-width: 1.4; stroke-linecap: round; }
 .back { fill: #234a7d; }
 
@@ -323,6 +323,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   line-height: 1;
   white-space: nowrap;
 }
+#history li > span:first-child { padding-right: .5rem; } /* the street, apart from the move */
 #history li.marked { background: #94bcda; }
 #history b { font-weight: 700; text-align: right; }
 #history li p { display: none; } /* only on a phone, see there */
@@ -346,18 +347,19 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 
 @media (max-width: 960px), (max-aspect-ratio: 1/1) {
   html { font-size: clamp(13px, min(4.1vw, 1.9svh), 24px); }
-  body { --chip: 1.85; --fifths: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  body { --chip: 1.85; }
 
   #cloth {
     grid-template:
       "p1 p2 p3 p4 p5" 14rem
-      "middle middle middle middle middle" max(22.3rem, 100svh - 29.6rem)
+      "middle middle middle middle middle" max(21.9rem, 100svh - 29.6rem)
       "p0 p0 p0 p0 p0" 7.4rem
       "moves moves moves moves moves" 5.2rem
       "count count count count count" auto
       "hint hint hint hint hint" auto
       "history history history history history" auto
-      "print print print print print" auto / var(--fifths);
+      "print print print print print" auto;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     column-gap: .15rem;
     height: auto;
     min-height: 0;
@@ -371,17 +373,17 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #pot { top: 12.5rem; bottom: auto; display: flex; justify-content: center; align-items: center; gap: .8rem; }
   #pot b { font-size: 2.6rem; }
   #message { top: 1.7rem; bottom: auto; width: auto; font-size: 1.1rem; text-align: center; }
-  #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
-  #story a { display: inline-block; margin-top: .35rem; padding: .3rem; }
+  #story { top: 12.3rem; width: auto; font-size: .9375rem; text-align: center; }
+  #story a { display: inline-block; padding: .55rem 1rem; }
   #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: 1rem 0; font-size: .8125rem; } /* below the first screen */
   #print b { display: none; }
   #print p + p { margin-top: 0; }
 
-  #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: .8125rem; text-align: center; }
-  #count { grid-area: count; }
+  #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: max(.8125rem, 12px); text-align: center; }
+  #count { grid-area: count; padding-bottom: .8rem; }
   #count:empty { display: none; }
-  #count .plain { display: inline; }
-  #hint { grid-area: hint; }
+  #count .plain { display: inline; margin: -.7rem 0; padding: .7rem .3rem; } /* larger for a thumb, but not for the line */
+  #hint { grid-area: hint; scroll-margin-top: 5rem; } /* below the button for the next hand */
 
   .seat.place-1, .seat.place-2, .seat.place-3, .seat.place-4, .seat.place-5 {
     grid-template: "stack" 5.6rem "name" 1.35rem "trained" .95rem "said" 1.9rem "amount" 1.3rem "hand" 2.8rem / 1fr;
@@ -394,12 +396,18 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .seat:not(.place-0) .hand { align-self: end; gap: .15rem; margin: 0; }
   .name { font-size: 1.0625rem; }
   .trained { font-size: .8125rem; line-height: 1; }
-  .seat:not(.place-0) .said { font-size: .74rem; line-height: 1.1; white-space: normal; }
+  .seat:not(.place-0) .said { font-size: min(.8rem, 2.65vw); line-height: 1.1; white-space: normal; } /* as large as "pair of threes" allows */
   .amount { font-size: 1.25rem; }
   .hand > .card { width: 1.85rem; }
   .hand > .face-down:last-child { margin-left: -.5rem; }
 
-  .seat.place-0 { scroll-margin-bottom: 5.2rem; grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
+  .seat.place-0 {
+    grid-template-rows: 1fr 1.05rem minmax(1.5rem, auto) auto; /* what you did can take two lines here */
+    grid-template-columns: 4rem 6rem auto;
+    column-gap: .4rem;
+    justify-content: space-between;
+    scroll-margin-bottom: 5.2rem;
+  }
   .place-0 .hand > .card { width: 5.1rem; }
   .place-0 .name { font-size: 1.375rem; }
   .place-0 .amount { font-size: 1.75rem; }
@@ -415,13 +423,13 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #middle .bet.place-5 { left: 80%; }
   #middle .bet.place-0 { right: 0; bottom: .55rem; left: auto; flex-direction: row; align-items: end; justify-content: center; gap: .4rem; width: 45%; }
 
-  .puck { width: 2.3rem; height: 2.3rem; box-shadow: 0 .15rem 0 #c3bfb2, .1rem .25rem 0 var(--shade); }
-  #action { box-shadow: 0 .15rem 0 #b98d0f, .1rem .25rem 0 var(--shade); }
+  .puck { width: 2.3rem; height: 2.3rem; box-shadow: 0 .15rem 0 var(--edge), .1rem .25rem 0 var(--shade); }
   #action { font-size: .56rem; }
   .puck b { display: none; }
   .puck i { display: block; font-size: 1.1rem; font-style: normal; }
 
-  #moves { gap: .35rem; padding-top: .5rem; }
+  /* They may leave their row downwards, so the next hand stays in reach while you read the history. */
+  #moves { grid-area: moves / moves / -1 / moves; align-self: start; top: 0; gap: .35rem; margin-top: .5rem; padding: 0 0 .7rem; }
   .plaque { flex: 1; min-width: 0; height: 4rem; padding: .3rem .1rem; font-size: .9375rem; }
   .plaque b { font-size: 1.375rem; }
   .size { display: none; }

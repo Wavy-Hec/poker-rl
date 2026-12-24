@@ -3,6 +3,7 @@
 
 import { calm } from "./motion.js";
 
+// The same windows as in the @media rule for phones in table.css. Change both together.
 export const phone = matchMedia("(max-width: 960px), (max-aspect-ratio: 1/1)");
 
 const line = document.querySelector("#line");

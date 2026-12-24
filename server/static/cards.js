@@ -49,9 +49,9 @@ const COURTS = {
     <path class="paper" d="M73 20C78 11 87 7 93 10C92 18 85 23 76 23Z"/><path class="wash" d="M73 20C78 11 87 7 93 10L76 23Z"/><path class="line thin" d="M73 20C78 11 87 7 93 10C92 18 85 23 76 23M75 22C80 17 86 13 92 11"/>`,
 };
 const BELTS = {
-  K: `<path class="gap" d="M42 70l4-3.2l4 3.2l-4 3.2zM60 70l4-3.2l4 3.2l-4 3.2zM78 70l4-3.2l4 3.2l-4 3.2z"/>`,
-  Q: [42, 51, 60, 68, 77, 86].map((x) => `<circle class="gap" cx="${x}" cy="70" r="2"/>`).join(""),
-  J: `<path class="gap" d="M34 68.6H94V71.4H34Z"/>`,
+  K: `<path class="paper" d="M42 70l4-3.2l4 3.2l-4 3.2zM60 70l4-3.2l4 3.2l-4 3.2zM78 70l4-3.2l4 3.2l-4 3.2z"/>`,
+  Q: [42, 51, 60, 68, 77, 86].map((x) => `<circle class="paper" cx="${x}" cy="70" r="2"/>`).join(""),
+  J: `<path class="paper" d="M34 68.6H94V71.4H34Z"/>`,
 };
 
 export const cardName = ([suit, rank]) => `${RANKS[rank] || rank} of ${SUITS[suit].name}`;
@@ -71,7 +71,7 @@ export const cardBack = `<svg class="card face-down" viewBox="0 0 100 140" role=
 
 // The pattern on every card back. The backs refer to it, so it has to be on the page once.
 export const cardDefs = `<pattern id="lattice" width="13.67" height="17.14" patternUnits="userSpaceOnUse" x="9" y="10">
-  <rect class="back" width="14" height="18"/><path class="gap" d="M6.8 2.6L11.4 8.6L6.8 14.6L2.2 8.6Z"/></pattern>`;
+  <rect class="back" width="14" height="18"/><path class="paper" d="M6.8 2.6L11.4 8.6L6.8 14.6L2.2 8.6Z"/></pattern>`;
 
 function draw(code, face) {
   const red = "HD".includes(code[0]) ? "red" : "";
@@ -97,7 +97,7 @@ function corners([suit, rank]) {
 function middle([suit, rank]) {
   if (rank === "A") return ace(suit);
   if (COURTS[rank]) return court(rank);
-  return PIPS[rank].map(([column, row]) => pip(suit, 35 + 15 * column, 24 + 92 * row, 17.5, row > 0.5)).join("");
+  return PIPS[rank].map(([column, row]) => pip(suit, 35 + 15 * column, 24 + 92 * row, 16, row > 0.5)).join("");
 }
 
 // The figures are drawn around x = 64 and a little too wide, so they are moved and narrowed.
@@ -109,6 +109,6 @@ function court(rank) {
 
 function ace(suit) {
   // The maker's name goes on the ace of spades.
-  const maker = `<text class="gap" x="32" y="75" font-size="9" textLength="36" lengthAdjust="spacingAndGlyphs">Poker RL</text>`;
+  const maker = `<text class="paper" x="32" y="75" font-size="9" textLength="36" lengthAdjust="spacingAndGlyphs">Poker RL</text>`;
   return suit === "S" ? pip(suit, 50, 70, 62) + maker : pip(suit, 50, 70, 50);
 }

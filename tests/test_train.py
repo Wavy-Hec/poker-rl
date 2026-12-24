@@ -45,7 +45,8 @@ def test_versions_are_saved_often_at_first_and_then_every_million(tmp_path, tabl
     saved = []
     callback = SaveVersionsCallback(tmp_path, TrainConfig.checkpoint_every, TrainConfig.early_checkpoint_every)
     callback.model = type("Model", (), {"save": lambda self, path: saved.append(path.name)})()
-    for callback.num_timesteps in range(tables, 3_000_000 + tables, tables):
+    for steps in range(tables, 3_000_000 + tables, tables):
+        callback.num_timesteps = steps
         assert callback._on_step()
     steps = [int(name.removeprefix("step_").removesuffix(".zip")) for name in saved]
     wanted = [*range(100_000, 1_000_001, 100_000), 2_000_000, 3_000_000]
@@ -71,6 +72,7 @@ def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):
     assert saved == {"step_128.zip", "step_256.zip", "step_384.zip", "step_512.zip"}
     seated = [PolicyAgent.load(path).name for path in find_checkpoints(tmp_path, 3)]
     assert (seated[0], seated[-1]) == ("128", "512")
+    assert (tmp_path / "tiny" / "best_model.zip").exists()
 
 
 def test_a_new_bot_sees_small_chips(tmp_path):
@@ -80,7 +82,7 @@ def test_a_new_bot_sees_small_chips(tmp_path):
 
 
 @pytest.fixture
-def folder_who_folds(tmp_path):
+def bot_that_folds(tmp_path):
     """A bot that always folds, even its aces."""
     env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=3, seed=0)
     model = MaskablePPO("MlpPolicy", env, seed=0, device="cpu", policy_kwargs={"net_arch": [8]})
@@ -90,8 +92,8 @@ def folder_who_folds(tmp_path):
     return tmp_path / "folds.zip"
 
 
-def test_the_exploiter_learns_against_nobody_but_the_bot(tmp_path, folder_who_folds, built):
-    won, _ = exploit(folder_who_folds, tiny(tmp_path), episodes=300)
+def test_the_exploiter_learns_against_nobody_but_the_bot(tmp_path, bot_that_folds, built):
+    won, _ = exploit(bot_that_folds, tiny(tmp_path), episodes=300)
     [(learner, opponents, _)] = built
     assert learner.num_timesteps >= 512
     for agent in [opponents.sample() for _ in range(100)]:
@@ -105,19 +107,19 @@ def test_only_a_clear_win_counts_as_a_weakness(won, says):
     assert says in verdict(won, ci95=300)
 
 
-def test_the_same_seed_gives_the_same_score(folder_who_folds, tmp_path):
+def test_the_same_seed_gives_the_same_score(bot_that_folds, tmp_path):
     train(tiny(tmp_path))
-    scores = [evaluate(tmp_path / "tiny_final.zip", folder_who_folds, 3, 50, seed) for seed in (1, 1, 2)]
+    scores = [evaluate(tmp_path / "tiny_final.zip", bot_that_folds, 3, 50, seed) for seed in (1, 1, 2)]
     assert scores[0] == scores[1] != scores[2]
 
 
-def test_the_player_and_its_opponents_draw_different_random_numbers(folder_who_folds):
+def test_the_player_and_its_opponents_draw_different_random_numbers(bot_that_folds):
     class Curious(PolicyAgent):
         def act(self, obs, mask, rng=None):
             drawn[id(rng)] = drawn.get(id(rng)) or rng.bit_generator.state["state"]["state"]
             return super().act(obs, mask, rng)
 
     drawn = {}
-    bot = Curious.load(folder_who_folds)
+    bot = Curious.load(bot_that_folds)
     win_rate(bot, bot, 3, 5, seed=1)
     assert len(set(drawn.values())) == len(drawn) == 2

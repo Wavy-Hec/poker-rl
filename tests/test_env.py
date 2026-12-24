@@ -1,9 +1,8 @@
-"""Sanity tests for the self-play env wrapper. Run: python -m pytest tests/ -q
-(or just `python tests/test_env.py` for a quick check without pytest)."""
+"""The game as the learner meets it, and the opponents it is given."""
 
 import numpy as np
 
-from poker_rl.constants import NUM_ACTIONS, OBS_DIM
+from poker_rl.constants import FOLD, NUM_ACTIONS, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 
 
@@ -43,36 +42,24 @@ def test_mask_only_allows_legal_actions():
     assert terminated_count > 0, "hands should be terminating"
 
 
-def test_hero_rotates():
+def test_the_learner_sits_in_every_seat():
     env = _make()
-    heroes = set()
-    for _ in range(12):
-        _, info = env.reset()
-        heroes.add(info["hero_id"])
-        # play the hand out
-        done = False
-        while not done:
-            legal = np.flatnonzero(env.action_masks())
-            _, _, terminated, truncated, _ = env.step(int(legal[0]))
-            done = terminated or truncated
-    assert len(heroes) > 1, "hero seat should rotate across hands"
+    assert {env.reset()[1]["hero_id"] for _ in range(60)} == set(range(6))
 
 
-def test_reward_in_big_blinds_is_bounded():
-    """A single hand can win/lose at most the all-in stack (100 chips = 50 bb)."""
+def test_folding_at_once_costs_the_blind_in_big_blinds():
     env = _make()
-    env.reset()
-    for _ in range(500):
-        legal = np.flatnonzero(env.action_masks())
-        _, reward, terminated, truncated, _ = env.step(int(legal[-1]))  # bias to all-in
-        if terminated or truncated:
-            assert -60.0 <= reward <= 300.0  # generous bound (6-max pot up to ~250bb)
-            env.reset()
+    rewards = set()
+    for _ in range(60):
+        env.reset()
+        _, reward, terminated, _, _ = env.step(FOLD)
+        assert terminated
+        rewards.add(reward)
+    assert rewards == {0, -0.5, -1}  # no blind, the small one and the big one
 
 
-if __name__ == "__main__":
-    test_reset_shapes()
-    test_mask_only_allows_legal_actions()
-    test_hero_rotates()
-    test_reward_in_big_blinds_is_bounded()
-    print("All env sanity tests passed.")
+def test_a_full_pool_lets_the_oldest_copy_go():
+    pool = OpponentPool(max_snapshots=2, seed=0)
+    for copy in "first", "second", "third":
+        pool.add(copy)
+    assert {pool.sample() for _ in range(100)} == {"second", "third"}
