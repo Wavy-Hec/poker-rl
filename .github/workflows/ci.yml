@@ -25,6 +25,4 @@ jobs:
           pip install playwright  # for test_site.py, which opens the page in the Chrome that is already here
 
       - name: Run tests
-        env:
-          POKER_AI_PACE: "0"
         run: python -m pytest tests/ -q

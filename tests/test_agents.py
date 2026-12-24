@@ -8,19 +8,19 @@ from sb3_contrib import MaskablePPO
 from poker_rl.agents import PolicyAgent, RandomAgent
 from poker_rl.agents.network import SmallChips
 from poker_rl.agents.policy_agent import training_age
+from poker_rl.constants import CHECK_CALL
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from server.game_session import GameSession
-
-
-@pytest.fixture(scope="module")
-def model():
-    env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=3, seed=0)
-    return MaskablePPO("MlpPolicy", env, seed=0, device="cpu")
 
 
 def new_model(**network):
     env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=6, seed=0)
     return MaskablePPO("MlpPolicy", env, seed=0, device="cpu", policy_kwargs=network)
+
+
+@pytest.fixture(scope="module")
+def model():
+    return new_model()
 
 
 def some_input(rng):
@@ -108,5 +108,8 @@ def test_a_network_can_play_whole_hands_at_the_table(model):
     for _ in range(20):
         session.new_hand()
         while session.waiting_for:
-            session.act(1) if session.waiting_for == "you" else session.advance()
+            if session.waiting_for == "you":
+                session.act(CHECK_CALL)
+            else:
+                session.advance()
         assert sum(session.result["net"]) == 0
