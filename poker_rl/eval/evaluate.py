@@ -13,7 +13,7 @@ from ..agents import PolicyAgent
 from ..env import NLHESelfPlayEnv, OpponentPool
 
 
-def evaluate(model_path, opponent_path=None, num_players=6, episodes=5000, seed=123):
+def evaluate(model_path, opponent_path=None, num_players=6, episodes=50_000, seed=123):
     hero = PolicyAgent.load(model_path)
     opponent = PolicyAgent.load(opponent_path) if opponent_path is not None else None
     mbb, ci95 = win_rate(hero, opponent, num_players, episodes, seed)
@@ -35,19 +35,20 @@ def win_rate(hero, opponent, num_players, episodes, seed):
     env = NLHESelfPlayEnv(opponent_pool=pool, num_players=num_players, seed=seed)
     rng = np.random.default_rng([seed, 1])  # other random numbers than the opponents get
     won = np.array(play_hands(env, hero, episodes, rng))
-    standard_error = won.std(ddof=1) / math.sqrt(episodes)
+    standard_error = won.std(ddof=1) / math.sqrt(len(won))
     return won.mean() * 1000.0, 1.96 * standard_error * 1000.0
 
 
 def play_hands(env, hero, episodes, rng=None):
     """Let `hero` play as the learner and return what it won in each hand, in big blinds."""
     won = []
-    obs, _ = env.reset()
     while len(won) < episodes:
-        obs, reward, over, _, _ = env.step(hero.act(obs, env.action_masks(), rng))
-        if over:
-            won.append(reward)
-            obs, _ = env.reset()
+        obs, info = env.reset()
+        won += [0.5] * info["walks"]  # the small blind, won without a decision
+        over = False
+        while not over:
+            obs, reward, over, _, _ = env.step(hero.act(obs, env.action_masks(), rng))
+        won.append(reward)
     return won
 
 
@@ -56,7 +57,7 @@ def main():
     p.add_argument("--model", required=True, help="path to the bot's .zip")
     p.add_argument("--opponent", help="path to the .zip that takes the other seats (default: random players)")
     p.add_argument("--num-players", type=int, default=6)
-    p.add_argument("--episodes", type=int, default=5000, help="hands to play")
+    p.add_argument("--episodes", type=int, default=50_000, help="hands to play (default 50,000)")
     p.add_argument("--seed", type=int, default=123)
     args = p.parse_args()
     evaluate(args.model, args.opponent, args.num_players, args.episodes, args.seed)

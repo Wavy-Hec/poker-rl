@@ -1,6 +1,5 @@
 """What happens during training besides PPO: new opponents, progress checks, saving, entropy."""
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -33,19 +32,16 @@ class BaselineEvalCallback(BaseCallback):
 
     The win rate against random players says little: calling every bet already beats them by
     2 to 3 big blinds a hand. So the learner is copied once, at `capture_at` steps, and then
-    plays `n_eval_episodes` hands with that copy in every other seat, every `eval_freq`
-    calls. The best score so far decides which model is kept as best_model.zip.
+    plays `n_eval_episodes` hands with that copy in every other seat, every `eval_freq` calls.
     """
 
-    def __init__(self, eval_env, ref_pool, eval_freq, n_eval_episodes, capture_at, best_model_save_path):
+    def __init__(self, eval_env, ref_pool, eval_freq, n_eval_episodes, capture_at):
         super().__init__()
         self.eval_env = eval_env  # its opponents come from ref_pool
         self.ref_pool = ref_pool  # will hold the frozen copy and nothing else
         self.eval_freq = eval_freq
         self.n_eval_episodes = n_eval_episodes
         self.capture_at = capture_at
-        self.best_model_save_path = best_model_save_path
-        self.best_mean_bb = -np.inf
 
     def _on_step(self) -> bool:
         if not self.ref_pool.num_snapshots and self.num_timesteps >= self.capture_at:
@@ -57,10 +53,6 @@ class BaselineEvalCallback(BaseCallback):
             mean_bb = float(np.mean(play_hands(self.eval_env, learner, self.n_eval_episodes)))
             self.logger.record("selfplay/vs_baseline_bb", mean_bb)
             print(f"[baseline-eval] t={self.num_timesteps} vs_baseline={mean_bb:+.2f} bb/hand")
-            if mean_bb > self.best_mean_bb:
-                self.best_mean_bb = mean_bb
-                self.model.save(os.path.join(self.best_model_save_path, "best_model"))
-                print("[baseline-eval] the best so far, saved as best_model.zip")
         return True
 
 

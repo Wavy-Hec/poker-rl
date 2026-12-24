@@ -53,6 +53,7 @@ class NLHESelfPlayEnv(gym.Env):
         if seed is not None:
             self._opponent_rng = np.random.default_rng(seed)
 
+        walks = 0
         while True:
             # RLCard never moves the button, so moving the learner covers every position.
             self.hero_id = self._hand_count % self.num_players
@@ -63,10 +64,11 @@ class NLHESelfPlayEnv(gym.Env):
                 if seat != self.hero_id
             }
             self._env.reset()
-            # If everyone folds to the learner in the big blind it wins without a decision. There
-            # is nothing to learn from that, so another hand is dealt.
             if self._advance_to_hero():
-                return self._last_obs, {"hero_id": self.hero_id}
+                return self._last_obs, {"hero_id": self.hero_id, "walks": walks}
+            # Everyone folded to the learner in the big blind, which players call a walk. There is
+            # nothing to learn from a hand without a decision, so another one is dealt.
+            walks += 1
 
     def step(self, action):
         action = int(action)

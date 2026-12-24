@@ -23,6 +23,7 @@ const PLACES = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 5], 6
 const $ = (selector) => document.querySelector(selector);
 const seatOf = (i) => $(`#seat-${i}`);
 const betSpot = (i) => $(`#bet-${i}`);
+const bestBot = () => state.seats.at(-1).trained; // they sit in the order of their training
 const percent = (share) => `${Math.round(share * 100)}%`;
 const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0]);
 
@@ -50,7 +51,7 @@ function update(next) {
   offline = "";
   if (newTable) setPlaces(next.seats.length);
   if (sameHand) moveChipsAway(before);
-  else $("#board").scrollIntoView({ block: "nearest", behavior: "instant" }); // you may still be at the history
+  else if (before) backToTheTable(); // you may still be at the history
   next.seats.forEach((seat, i) => drawSeat(seat, i, sameHand ? before.seats[i] : null));
   drawMiddle(sameHand);
   drawMoves();
@@ -118,10 +119,11 @@ function drawMiddle(sameHand) {
 }
 
 function hint() {
+  const untrained = bestBot() === "random";
   if (state.result) {
-    return "The bars show how likely each move was. The arrow and number mark the bot’s choice. Pick a line for the rest.";
+    const yours = untrained ? "" : `Next to your moves is what the ${bestBot()} bot would do with your cards. `;
+    return `The bars show how likely each move was for the bot, the arrow what it did. ${yours}Pick a line for all the numbers.`;
   }
-  const untrained = state.seats.some((seat) => seat.trained === "random");
   return untrained ? "No trained model was found, so the bots play at random."
     : "The bots taught themselves. A step is one decision.";
 }
@@ -157,22 +159,23 @@ function drawHistory() {
 function linesOf(log) {
   const lines = [];
   for (const { seat, said, street, action, to_call, chances } of log) {
-    const last = lines.at(-1);
-    const same = chances && last?.chances && `${last.chances.map(percent)}` === `${chances.map(percent)}`;
+    const last = lines.at(-1), yours = seat === state.you;
+    const same = last && !yours && !last.yours && `${last.chances.map(percent)}` === `${chances.map(percent)}`;
     if (same && last.said === said && last.street === street && last.seats.length < 3) last.seats.push(seat);
-    else lines.push({ seats: [seat], said, street, action, to_call, chances });
+    else lines.push({ seats: [seat], yours, said, street, action, to_call, chances });
   }
   return lines;
 }
 
 function row(line, n) {
-  const { seats, said, street, action, chances } = line;
-  const bar = chances?.map((share, m) => (share >= 0.01 || m === action)
-    && `<i class="${MOVES[m].look} ${m === action ? "made" : ""}" style="flex-grow: ${share}"></i>`);
+  const { seats, yours, said, street, action, chances } = line;
+  const choice = yours ? null : action; // next to your move is the best bot's bar, so your move isn't marked in it
+  const bar = chances?.map((share, m) => (share >= 0.01 || m === choice)
+    && `<i class="${MOVES[m].look} ${m === choice ? "made" : ""}" style="flex-grow: ${share}"></i>`);
   const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
-  return `<li data-line="${n}">
+  return `<li data-line="${n}" class="${yours ? "yours" : ""}">
     <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
-    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>
+    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${yours ? bestBot() : percent(chances[action])}</b>
       <p>${habits(line)}</p>` : ""}</li>`;
 }
 
@@ -182,23 +185,26 @@ function who(seats) {
   return names.length > 1 ? `Seats ${listed(names.map((name) => name.replace("Seat ", "")))}` : names[0];
 }
 
-// "In that spot it folds 6% of the time, calls 52% and raises big 42%."
-function habits({ seats, street, to_call, chances }) {
+// "In that spot it folds 6% of the time, calls 52% and raises big 42%.", or about a move of yours,
+// "With your cards the 3M bot folds ..."
+function habits({ seats, yours, street, to_call, chances }) {
   const bets = to_call || street === "preflop" ? "raises" : "bets";
   const verbs = ["folds", to_call ? "calls" : "checks", `${bets} small`, `${bets} big`, "goes all in"];
   const often = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
   often[0] += " of the time";
-  return `In that spot ${seats.length > 1 ? "each" : "it"} ${listed(often)}.`;
+  if (!to_call && chances[0] > 0.1) often[0] += " even though checking is free"; // no mistake of the page
+  const bot = yours ? `With your cards the ${bestBot()} bot` : `In that spot ${seats.length > 1 ? "each" : "it"}`;
+  return `${bot} ${listed(often)}.`;
 }
 
 // "Seat 5 folded before the flop. In that spot it folds ..."
 const explain = (line) => `${who(line.seats)} ${line.said} ${STREETS[line.street]}. ${habits(line)}`;
 
-// The sentence under the board is about the least likely move, or about the line you pick. On a
+// The sentence under the board is about the bots' least likely move, or about the line you pick. On a
 // phone the board is out of sight by then, so the sentence also opens in the line itself.
 function tellStory(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
-  const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
+  const [least] = lines.filter((line) => !line.yours).sort((a, b) => chanceOf(a) - chanceOf(b));
   const surprise = least && chanceOf(least) < 0.9 ? `Least likely move: ${explain(least)}` : "";
   $("#story p").textContent = pointedAt ? explain(pointedAt) : surprise;
   document.querySelectorAll("#history li").forEach((el, n) => {
@@ -276,6 +282,11 @@ function scrollToYourCards() {
   if (state?.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
 }
 
+// To the highest place on the page where you see your cards. If the whole table fits, that is the top.
+function backToTheTable() {
+  seatOf(state.you).scrollIntoView({ block: "end", behavior: "instant" });
+}
+
 function moves() {
   const { choices, result, seats, you } = state;
   if (offline) return "";
@@ -337,6 +348,8 @@ function lost(why) {
 
 document.body.insertAdjacentHTML("afterbegin", `<svg id="drawn-once" aria-hidden="true"><defs>${chips.chipDefs}${cardDefs}</defs></svg>`);
 addEventListener("resize", redraw);
-matchMedia("(orientation: portrait)").addEventListener("change", scrollToYourCards); // you turned the phone
+matchMedia("(orientation: portrait)").addEventListener("change", () => { // you turned the phone
+  if (state && !state.result) backToTheTable();
+});
 document.fonts.load("600 16px Besley").then(redraw, () => {}); // names are wider or narrower in it
 connect(update, lost);

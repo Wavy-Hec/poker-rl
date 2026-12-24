@@ -6,8 +6,13 @@
 """
 
 import argparse
+import itertools
+import json
 import os
-from dataclasses import replace
+import subprocess
+from dataclasses import asdict, replace
+from importlib.metadata import version
+from pathlib import Path
 
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.callbacks import MaskableEvalCallback
@@ -74,9 +79,36 @@ def build_model(cfg: TrainConfig):
     return model, pool, eval_env
 
 
+def make_folder(save_dir, name):
+    """Make a folder for a run and return its name. If `name` is taken, it is name_2, name_3 and so on."""
+    for number in itertools.count(1):
+        free = name if number == 1 else f"{name}_{number}"
+        try:
+            os.makedirs(os.path.join(save_dir, free))
+            return free
+        except FileExistsError:
+            pass
+
+
+def code_version():
+    """The commit this code is from, followed by "-dirty" if files were changed since."""
+    try:
+        done = subprocess.run(
+            ["git", "describe", "--always", "--dirty"], cwd=Path(__file__).parent, capture_output=True, text=True
+        )
+    except OSError:  # git isn't installed
+        return None
+    return done.stdout.strip() or None
+
+
 def train(cfg: TrainConfig):
-    best_dir = os.path.join(cfg.save_dir, cfg.run_name)
-    os.makedirs(best_dir, exist_ok=True)
+    # Every run gets a folder of its own, so that the bots of two runs never mix.
+    cfg = replace(cfg, run_name=make_folder(cfg.save_dir, cfg.run_name))
+    folder = os.path.join(cfg.save_dir, cfg.run_name)
+    packages = {name: version(name) for name in ("rlcard", "stable-baselines3", "sb3-contrib", "torch", "numpy")}
+    record = {"code": code_version(), "packages": packages, "settings": asdict(cfg)}
+    Path(folder, "run.json").write_text(json.dumps(record, indent=2))
+    print(f"This run is saved in {folder}")
 
     model, pool, eval_env = build_model(cfg)
 
@@ -84,18 +116,16 @@ def train(cfg: TrainConfig):
     eval_freq = max(cfg.eval_every // cfg.n_envs, 1)
 
     snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every)
-    # Only logged. Even calling every bet beats random players, so it must not pick the model.
     eval_cb = MaskableEvalCallback(
         eval_env,
         n_eval_episodes=cfg.eval_episodes,
         eval_freq=eval_freq,
-        best_model_save_path=None,
-        log_path=best_dir,
+        log_path=folder,
         deterministic=True,
         verbose=1,
     )
 
-    # Win rate against a frozen earlier copy. This one picks best_model.zip.
+    # Win rate against a frozen earlier copy
     baseline_pool = OpponentPool(seed=cfg.seed + 4242)
     baseline_env = NLHESelfPlayEnv(
         opponent_pool=baseline_pool, num_players=cfg.num_players, seed=cfg.seed + 4242
@@ -106,14 +136,13 @@ def train(cfg: TrainConfig):
         eval_freq=eval_freq,
         n_eval_episodes=cfg.baseline_eval_episodes,
         capture_at=cfg.snapshot_every,
-        best_model_save_path=best_dir,
     )
 
     ent_cb = EntropyAnnealCallback(start=cfg.ent_coef_start, end=cfg.ent_coef)
 
     # Versions to compare afterwards, and to seat at the web table.
     versions_cb = SaveVersionsCallback(
-        os.path.join(best_dir, "ckpts"), every=cfg.checkpoint_every, early_every=cfg.early_checkpoint_every
+        os.path.join(folder, "ckpts"), every=cfg.checkpoint_every, early_every=cfg.early_checkpoint_every
     )
 
     model.learn(
@@ -123,12 +152,10 @@ def train(cfg: TrainConfig):
         progress_bar=False,
     )
 
-    final_path = os.path.join(cfg.save_dir, f"{cfg.run_name}_final")
-    model.save(final_path)
+    model.save(os.path.join(folder, "final.zip"))
     # The reward scale is only needed to continue training.
-    model.get_vec_normalize_env().save(os.path.join(cfg.save_dir, f"{cfg.run_name}_vecnorm.pkl"))
-    print(f"Saved final model to {final_path}.zip")
-    print(f"The version that did best against the frozen copy (none in a very short run): {best_dir}/best_model.zip")
+    model.get_vec_normalize_env().save(os.path.join(folder, "vecnorm.pkl"))
+    print(f"Saved the final bot as {folder}/final.zip")
     return model
 
 

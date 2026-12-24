@@ -74,7 +74,7 @@ export class Game {
   act(action) {
     if (this.waitingFor !== "you" || !this.legal(YOU)[action]) return;
     this.decision += 1;
-    this.play(YOU, action);
+    this.play(YOU, action, this.chances(this.#bots.at(-1), YOU)); // what the best bot would do with your cards
   }
 
   deal() {
@@ -86,8 +86,13 @@ export class Game {
 
   botActs() {
     const seat = this.toSpeak[0];
-    const chances = this.#bots[seat].chances(this.sees(seat), this.legal(seat));
+    const chances = this.chances(this.#bots[seat], seat);
     this.play(seat, this.pick(chances), chances);
+  }
+
+  // How likely this bot is to make each of the five moves in this seat
+  chances(bot, seat) {
+    return bot.chances(this.sees(seat), this.legal(seat));
   }
 
   // One move, drawn at random with these chances.
@@ -110,7 +115,7 @@ export class Game {
 
     this.said[seat] = this.describe(seat, action, chips, someoneBet);
     const entry = { street: this.street(), seat, said: this.said[seat], action, to_call: toCall };
-    if (chances) entry.chances = chances.map((chance) => Number(chance.toFixed(3)));
+    entry.chances = chances.map((chance) => Number(chance.toFixed(3)));
     this.log.push(entry);
 
     // All in and called: nothing left to hide.
@@ -224,7 +229,7 @@ export class Game {
         cards: seat === YOU || over || (this.cardsUp && !this.folded[seat]) ? this.cards[seat] : null,
       })),
       choices: this.choices(),
-      log: this.log.map(({ chances, ...entry }) => (over && chances ? { ...entry, chances } : entry)),
+      log: this.log.map(({ chances, ...entry }) => (over ? { ...entry, chances } : entry)),
       result: this.result,
       standing: this.standing(),
     };

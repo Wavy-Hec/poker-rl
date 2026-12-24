@@ -28,19 +28,19 @@ spec.loader.exec_module(export_bots)
 
 
 class Whimsical:
-    """Gives every legal move a different random chance and remembers what it saw."""
+    """Gives every legal move a different random chance and notes down what it was asked."""
 
-    name = "whimsical"
-
-    def __init__(self, seed):
+    def __init__(self, name, seed, notes):
+        self.name = name
         self.rng = np.random.default_rng(seed)
-        self.asked = []
+        self.notes = notes  # all bots write into the same ones
 
     def probabilities(self, obs, mask):
         chances = self.rng.random(5) ** 3 * np.asarray(mask)
         chances[1] += 0.05  # calling is always legal
         chances /= chances.sum()
-        self.asked.append({"sees": np.asarray(obs).tolist(), "legal": list(mask), "chances": chances.tolist()})
+        spot = {"bot": self.name, "sees": np.asarray(obs).tolist(), "legal": list(mask)}
+        self.notes.append({**spot, "chances": chances.tolist()})
         return chances
 
 
@@ -53,9 +53,9 @@ def node(script, data):
     return json.loads(done.stdout)
 
 
-def play_a_hand(session, bot, rng):
+def play_a_hand(session, notes, rng):
     """Play one hand and return everything that is needed to repeat it."""
-    bot.asked = []
+    notes.clear()
     session.new_hand()
     players, deck = session.game.players, session.game.dealer.deck
     dealt = [player.hand[card].get_index() for card in (0, 1) for player in players]
@@ -73,10 +73,7 @@ def play_a_hand(session, bot, rng):
     return {
         "deck": dealt + board + rest,
         "moves": moves,
-        "bots": [
-            {**asked, "move": entry["action"]}
-            for asked, entry in zip(bot.asked, [entry for entry in session.log if entry["seat"]])
-        ],
+        "asked": [{**spot, "move": entry["action"]} for spot, entry in zip(notes, session.log, strict=True)],
         "views": views,
     }
 
@@ -84,10 +81,11 @@ def play_a_hand(session, bot, rng):
 @needs_node
 @pytest.mark.parametrize("players", [2, 3, 4, 5, 6])
 def test_both_tables_say_the_same_after_every_step(players):
-    bot, rng = Whimsical(players), np.random.default_rng(players)
-    session = GameSession([bot], num_players=players, seed=players)
+    notes, rng = [], np.random.default_rng(players)
+    bots = [Whimsical("young", players, notes), Whimsical("old", players + 1, notes)]
+    session = GameSession(bots, num_players=players, seed=players)
     first_button = (session.button + 1) % players
-    hands = [play_a_hand(session, bot, rng) for _ in range(120)]
+    hands = [play_a_hand(session, notes, rng) for _ in range(120)]
     told = node("replay_hands.mjs", {"players": players, "button": first_button, "hands": hands})
     assert told["differences"] == []
     assert told["views"] == sum(len(hand["views"]) for hand in hands)
@@ -106,7 +104,10 @@ def exported(tmp_path, monkeypatch):
         paths.append(tmp_path / f"{seed}.zip")
         model.save(paths[-1])
     export_bots.export(paths)
-    return tmp_path, [PolicyAgent.load(path) for path in paths]
+    agents = [PolicyAgent.load(path) for path in paths]
+    for agent in agents:  # rounded like the exported numbers
+        agent.layers = [[part.astype("f2").astype("f4") for part in layer] for layer in agent.layers]
+    return tmp_path, agents
 
 
 def test_both_are_exported_even_if_they_are_the_same_age(exported):
@@ -159,7 +160,7 @@ def test_the_bots_on_the_site_are_complete():
     for bot in bots:
         sizes = zip(bot["layers"], bot["layers"][1:])
         numbers = sum(before * after + after for before, after in sizes)
-        assert (ROOT / "web" / "bots" / bot["file"]).stat().st_size == 4 * numbers
+        assert (ROOT / "web" / "bots" / bot["file"]).stat().st_size == 2 * numbers
 
 
 @pytest.mark.parametrize("count", [0, 6])

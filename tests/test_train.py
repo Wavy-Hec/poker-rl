@@ -1,5 +1,9 @@
 """Training in miniature: what is saved, when, and that the result can play."""
 
+import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import torch
@@ -13,7 +17,7 @@ from poker_rl.eval.evaluate import evaluate, win_rate
 from poker_rl.eval.exploit import exploit, verdict
 from poker_rl.train.callbacks import SaveVersionsCallback
 from poker_rl.train.config import TrainConfig
-from poker_rl.train.train_ppo import build_model, train
+from poker_rl.train.train_ppo import build_model, make_folder, train
 from server.lineup import find_checkpoints
 
 
@@ -72,12 +76,35 @@ def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):
     assert saved == {"step_128.zip", "step_256.zip", "step_384.zip", "step_512.zip"}
     seated = [PolicyAgent.load(path).name for path in find_checkpoints(tmp_path, 3)]
     assert (seated[0], seated[-1]) == ("128", "512")
-    assert (tmp_path / "tiny" / "best_model.zip").exists()
+
+
+def test_a_second_run_does_not_mix_with_the_first(tmp_path):
+    train(tiny(tmp_path))
+    first = (tmp_path / "tiny" / "final.zip").read_bytes()
+    train(replace(tiny(tmp_path), seed=1))
+    assert (tmp_path / "tiny" / "final.zip").read_bytes() == first
+    assert {path.name for path in tmp_path.iterdir()} == {"tiny", "tiny_2"}
+    for run in "tiny", "tiny_2":
+        assert len(list((tmp_path / run).rglob("*.zip"))) == 5  # the final one and four younger ones
+
+
+def test_runs_that_start_together_get_different_folders(tmp_path):
+    with ThreadPoolExecutor(8) as pool:
+        names = list(pool.map(lambda _: make_folder(tmp_path, "v2"), range(8)))
+    assert sorted(names) == ["v2", *(f"v2_{number}" for number in range(2, 9))]
+
+
+def test_a_run_writes_down_its_settings(tmp_path):
+    settings = replace(tiny(tmp_path), seed=5)
+    train(settings)
+    written = json.loads((tmp_path / "tiny" / "run.json").read_text())
+    assert TrainConfig(**written["settings"]) == settings
+    assert written["packages"]["numpy"] == np.__version__
 
 
 def test_a_new_bot_sees_small_chips(tmp_path):
     train(tiny(tmp_path))
-    policy = MaskablePPO.load(tmp_path / "tiny_final.zip", device="cpu").policy
+    policy = MaskablePPO.load(tmp_path / "tiny" / "final.zip", device="cpu").policy
     assert isinstance(policy.features_extractor, SmallChips)
 
 
@@ -98,8 +125,8 @@ def test_the_exploiter_learns_against_nobody_but_the_bot(tmp_path, bot_that_fold
     assert learner.num_timesteps >= 512
     for agent in [opponents.sample() for _ in range(100)]:
         assert agent.probabilities(np.zeros(54), np.ones(5, bool))[FOLD] > 0.99
-    # Whoever doesn't fold takes the blinds of two players who always do.
-    assert 200 < won <= 1250
+    # Whoever doesn't fold takes the blinds of two players who always do: 1.5, 1 and 0.5 big blinds.
+    assert 200 < won <= 1000
 
 
 @pytest.mark.parametrize("won, says", [(900, "at least 600"), (200, "proves nothing"), (-450, "proves nothing")])
@@ -107,9 +134,16 @@ def test_only_a_clear_win_counts_as_a_weakness(won, says):
     assert says in verdict(won, ci95=300)
 
 
+def test_a_bot_wins_nothing_from_copies_of_itself(bot_that_folds):
+    # The small blind loses half a big blind to the big blind, and everyone is each of them equally often.
+    bot = PolicyAgent.load(bot_that_folds)
+    won, _ = win_rate(bot, bot, num_players=6, episodes=600, seed=1)
+    assert won == 0
+
+
 def test_the_same_seed_gives_the_same_score(bot_that_folds, tmp_path):
     train(tiny(tmp_path))
-    scores = [evaluate(tmp_path / "tiny_final.zip", bot_that_folds, 3, 50, seed) for seed in (1, 1, 2)]
+    scores = [evaluate(tmp_path / "tiny" / "final.zip", bot_that_folds, 3, 50, seed) for seed in (1, 1, 2)]
     assert scores[0] == scores[1] != scores[2]
 
 

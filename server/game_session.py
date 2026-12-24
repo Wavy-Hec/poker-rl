@@ -29,6 +29,7 @@ class GameSession:
         # Bots sit in the order given, and the last one takes every seat that is left.
         bots = bots or [RandomAgent(self.rng)]
         self.bots = {seat: bots[min(seat, len(bots)) - 1] for seat in range(1, num_players)}
+        self.adviser = self.bots[num_players - 1]  # the most trained one, asked about your moves as well
 
         self.button = int(self.rng.integers(num_players))
         self.decision = 0  # counts what the person was asked, so a late click cannot answer twice
@@ -85,7 +86,9 @@ class GameSession:
         """The person's decision. Out of turn or illegal, it is ignored."""
         if self.waiting_for == "you" and action in self._legal_actions():
             self.decision += 1
-            self._play(YOU, action)
+            # What the best bot would do with your cards. A random player has nothing to say about them.
+            advice = None if self.adviser.name == "random" else self._chances(self.adviser, YOU)
+            self._play(YOU, action, advice)
 
     def _deal_street(self):
         self.board_shown = max(3, self.board_shown + 1)
@@ -94,11 +97,15 @@ class GameSession:
 
     def _bot_acts(self):
         seat = self.env.get_player_id()
-        state = self.env.get_state(seat)
-        mask = [action in state["legal_actions"] for action in range(NUM_ACTIONS)]
-        chances = self.bots[seat].probabilities(state["obs"], mask)
+        chances = self._chances(self.bots[seat], seat)
         action = int(self.rng.choice(NUM_ACTIONS, p=chances))
         self._play(seat, action, chances)
+
+    def _chances(self, bot, seat):
+        """How likely this bot is to make each of the five moves in this seat."""
+        state = self.env.get_state(seat)
+        mask = [action in state["legal_actions"] for action in range(NUM_ACTIONS)]
+        return bot.probabilities(state["obs"], mask)
 
     def _play(self, seat, action, chances=None):
         someone_bet = max(self._bets()) > 0

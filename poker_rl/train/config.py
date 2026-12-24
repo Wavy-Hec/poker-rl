@@ -34,8 +34,8 @@ class TrainConfig:
 
     # Evaluation
     eval_every: int = 100_000            # steps between evaluations
-    eval_episodes: int = 2_000           # hands against random players, only logged
-    baseline_eval_episodes: int = 2_000  # hands against the frozen copy, picks best_model
+    eval_episodes: int = 2_000           # hands against random players
+    baseline_eval_episodes: int = 2_000  # hands against a frozen early copy
     early_checkpoint_every: int = 100_000  # steps between saved versions in the first million
     checkpoint_every: int = 1_000_000      # and after that
 

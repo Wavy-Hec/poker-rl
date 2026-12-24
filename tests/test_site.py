@@ -25,7 +25,7 @@ def answer(route):
     route.fulfill(path=file if file.exists() else ROOT / "server" / "static" / name)
 
 
-@pytest.fixture(params=[(1280, 800), (375, 553)], ids=["laptop", "small phone"])
+@pytest.fixture(params=[(1280, 800), (375, 553), (750, 340)], ids=["laptop", "small phone", "phone on its side"])
 def page(request):
     width, height = request.param
     with playwright.sync_playwright() as p:
@@ -58,11 +58,38 @@ def play_until(page, wanted):
     pytest.fail(f'There was never a button that says "{wanted}".')
 
 
+def finish_a_hand(page, lines, at_least):
+    """Play until the history of a finished hand has at least this many of these lines."""
+    for _ in range(40):
+        play_until(page, "Next hand")
+        if page.locator(lines).count() >= at_least:
+            return
+        buttons(page).first.click()
+    pytest.fail(f"No hand had {at_least} x {lines}.")
+
+
+def apart(a, b):
+    """Whether two boxes don't overlap, give or take the tilt of a card."""
+    return any(a[at] + a[size] <= b[at] + 3 or b[at] + b[size] <= a[at] + 3 for at, size in ("xw", "yh"))
+
+
+def box(page, selector):
+    x, y, w, h = page.locator(selector).first.bounding_box().values()
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
 def test_the_bots_sit_down_in_the_order_of_the_list(page):
     names = [bot["name"] for bot in json.loads((ROOT / "web" / "bots" / "bots.json").read_text())]
     names += [names[-1]] * (5 - len(names))
     buttons(page)
     assert page.locator(".trained").all_inner_texts() == ["", *(f"{name} steps" for name in names)]
+
+
+def test_the_whole_table_is_in_sight(page):
+    buttons(page)
+    assert page.evaluate("""() => [...document.querySelectorAll(".name, #board, #pot b, .place-0 .hand, #moves button")]
+        .filter((el) => el.getBoundingClientRect().top < 0 || el.getBoundingClientRect().bottom > innerHeight)
+        .map((el) => el.textContent || el.id)""") == []
 
 
 def test_the_count_is_the_sum_of_the_hands(page):
@@ -118,17 +145,17 @@ def test_a_move_for_an_earlier_decision_does_not_count(page):
 def test_you_see_your_cards_when_you_have_to_decide(page):
     play_until(page, "All in")
     assert cards_are_in_sight(page)
-    # The same after turning the phone
     size = page.viewport_size
-    page.set_viewport_size({"width": size["height"], "height": size["width"]})
+    page.set_viewport_size({"width": size["height"], "height": size["width"]})  # you turn the phone
     page.wait_for_timeout(200)
     assert cards_are_in_sight(page)
+    assert page.evaluate("scrollY") == 0  # turned like this, the whole table fits
 
 
 def cards_are_in_sight(page):
-    cards = page.locator("#seat-0 .hand").bounding_box()
-    options = page.locator("#moves button").first.bounding_box()
-    return cards["y"] >= 0 and cards["y"] + cards["height"] <= options["y"] + 3
+    cards = box(page, "#seat-0 .hand")
+    on_screen = cards["y"] >= 0 and cards["y"] + cards["h"] <= page.viewport_size["height"] + 3
+    return on_screen and apart(cards, box(page, "#moves"))
 
 
 def test_the_sentence_about_a_line_of_the_history_is_in_sight(page):
@@ -145,33 +172,52 @@ def test_the_sentence_about_a_line_of_the_history_is_in_sight(page):
     assert is_in_sight(page, sentence)
 
 
+def test_the_history_tells_what_the_most_trained_bot_does_with_your_cards(page):
+    finish_a_hand(page, "#history li.yours", at_least=1)
+    best = json.loads((ROOT / "web" / "bots" / "bots.json").read_text())[-1]["name"]
+    line = page.locator("#history li.yours").first
+    assert line.locator("b").text_content() == best
+    assert line.locator(".made").count() == 0  # your move isn't marked in the bot's bar
+    assert f"what the {best} bot would do with your cards" in page.text_content("#hint")
+    assert "With your cards" not in page.text_content("#story")  # the least likely move is a bot's
+    line.click()
+    sentence = line.locator("p").text_content()
+    assert sentence.startswith(f"With your cards the {best} bot ")
+    assert is_in_sight(page, sentence)
+    assert sum(int(share) for share in re.findall(r"(\d+)%", sentence)) == pytest.approx(100, abs=2)
+
+
 def is_in_sight(page, sentence):
-    boxes = [p.bounding_box() for p in page.locator("p:visible", has_text=sentence).all()]
-    return any(box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"] for box in boxes)
+    places = [p.bounding_box() for p in page.locator("p:visible", has_text=sentence).all()]
+    return any(p["y"] >= 0 and p["y"] + p["height"] <= page.viewport_size["height"] for p in places)
 
 
 def test_the_next_hand_stays_in_reach_while_you_read_the_history(page):
     if page.viewport_size["width"] > 960:
         pytest.skip("Only a phone has the history below the table.")
-    play_until(page, "Next hand")
-    page.set_viewport_size({"width": 375, "height": 200})  # so low that even a short history has to scroll
+    finish_a_hand(page, "#history li", at_least=9)
+    width, height = page.viewport_size.values()
+    page.set_viewport_size({"width": width, "height": min(height, 376)})  # so low that these lines have to scroll
     page.click("text=See every move")
-    button, hint = page.locator("#moves button").bounding_box(), page.locator("#hint").bounding_box()
-    assert 0 <= button["y"] and button["y"] + button["height"] <= hint["y"]
+    assert box(page, "#moves")["y"] >= 0 and apart(box(page, "#moves"), box(page, "#hint"))
     page.evaluate("scrollTo(0, document.body.scrollHeight)")
-    assert page.locator("#moves button").bounding_box()["y"] >= 0
+    assert box(page, "#moves")["y"] >= 0
+    buttons(page).first.click()
+    assert box(page, "#board")["y"] >= 0
+    assert page.evaluate("scrollY") == 0 or width < height  # a wide window shows the whole table again
 
 
 def test_only_after_reading_the_history_a_new_hand_moves_the_page(page):
     deal = "() => { document.querySelector('#moves button').click(); return scrollY; }"
-    page.set_viewport_size({"width": 667, "height": 375})  # a phone on its side
+    page.set_viewport_size({"width": 375, "height": 400})  # so low that the page has to scroll to your cards
     play_until(page, "Next hand")
+    page.locator("#seat-0").evaluate("(el) => el.scrollIntoView({ block: 'nearest' })")
     before = page.evaluate("scrollY")
-    assert page.evaluate(deal) == before
+    assert page.evaluate(deal) == before > 0
     play_until(page, "Next hand")
     page.evaluate("scrollTo(0, document.body.scrollHeight)")
     page.evaluate(deal)
-    assert page.locator("#board").bounding_box()["y"] > -1
+    assert box(page, "#board")["y"] > -1
 
 
 def test_a_refresh_finds_the_same_hand_with_both_buttons_beside_each_other(page):
