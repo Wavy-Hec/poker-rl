@@ -192,6 +192,7 @@ function habits({ seats, yours, street, to_call, chances }) {
   const verbs = ["folds", to_call ? "calls" : "checks", `${bets} small`, `${bets} big`, "goes all in"];
   const often = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
   often[0] += " of the time";
+  if (!to_call && chances[0] > 0.1) often[0] += " even though checking is free"; // no mistake of the page
   const bot = yours ? `With your cards the ${bestBot()} bot` : `In that spot ${seats.length > 1 ? "each" : "it"}`;
   return `${bot} ${listed(often)}.`;
 }
