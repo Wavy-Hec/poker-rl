@@ -98,13 +98,20 @@ def test_the_exploiter_learns_against_nobody_but_the_bot(tmp_path, bot_that_fold
     assert learner.num_timesteps >= 512
     for agent in [opponents.sample() for _ in range(100)]:
         assert agent.probabilities(np.zeros(54), np.ones(5, bool))[FOLD] > 0.99
-    # Whoever doesn't fold takes the blinds of two players who always do.
-    assert 200 < won <= 1250
+    # Whoever doesn't fold takes the blinds of two players who always do: 1.5, 1 and 0.5 big blinds.
+    assert 200 < won <= 1000
 
 
 @pytest.mark.parametrize("won, says", [(900, "at least 600"), (200, "proves nothing"), (-450, "proves nothing")])
 def test_only_a_clear_win_counts_as_a_weakness(won, says):
     assert says in verdict(won, ci95=300)
+
+
+def test_a_bot_wins_nothing_from_copies_of_itself(bot_that_folds):
+    # The small blind loses half a big blind to the big blind, and everyone is each of them equally often.
+    bot = PolicyAgent.load(bot_that_folds)
+    won, _ = win_rate(bot, bot, num_players=6, episodes=600, seed=1)
+    assert won == 0
 
 
 def test_the_same_seed_gives_the_same_score(bot_that_folds, tmp_path):

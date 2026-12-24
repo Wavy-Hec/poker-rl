@@ -35,19 +35,20 @@ def win_rate(hero, opponent, num_players, episodes, seed):
     env = NLHESelfPlayEnv(opponent_pool=pool, num_players=num_players, seed=seed)
     rng = np.random.default_rng([seed, 1])  # other random numbers than the opponents get
     won = np.array(play_hands(env, hero, episodes, rng))
-    standard_error = won.std(ddof=1) / math.sqrt(episodes)
+    standard_error = won.std(ddof=1) / math.sqrt(len(won))
     return won.mean() * 1000.0, 1.96 * standard_error * 1000.0
 
 
 def play_hands(env, hero, episodes, rng=None):
     """Let `hero` play as the learner and return what it won in each hand, in big blinds."""
     won = []
-    obs, _ = env.reset()
     while len(won) < episodes:
-        obs, reward, over, _, _ = env.step(hero.act(obs, env.action_masks(), rng))
-        if over:
-            won.append(reward)
-            obs, _ = env.reset()
+        obs, info = env.reset()
+        won += [0.5] * info["walks"]  # the small blind, won without a decision
+        over = False
+        while not over:
+            obs, reward, over, _, _ = env.step(hero.act(obs, env.action_masks(), rng))
+        won.append(reward)
     return won
 
 
