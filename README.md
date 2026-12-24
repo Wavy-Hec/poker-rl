@@ -2,7 +2,7 @@
 
 A poker bot trained with reinforcement learning, and a table in the browser where you can play against it. It plays 6-max No-Limit Texas Hold'em. You take one seat and the bot plays the other five.
 
-**[Play against it here](https://wavy-hec.github.io/poker-rl/)**, there is nothing to install.
+**[Play against it here](https://poker-rl.vercel.app)**, there is nothing to install.
 
 ![Playing a hand against the bots in the browser](docs/demo.gif)
 
@@ -62,9 +62,9 @@ The server looks in `models/` for the longest run it can find and seats its chec
 
 ## The website
 
-GitHub Pages can't run Python, so there the whole game runs in your browser. The page is the same, but `web/connection.js` takes the place of the connection to the server, `web/game.js` is the table again in JavaScript, and `web/network.js` works out the bots' moves from the numbers in `web/bots`. `tests/test_web.py` plays the same hands at both tables and compares everything they tell the page.
+On the website the whole game runs in your browser, so it needs no server. The page is the same, but `web/connection.js` takes the place of the connection to the server, `web/game.js` is the table again in JavaScript, and `web/network.js` works out the bots' moves from the numbers in `web/bots`. `tests/test_web.py` plays the same hands at both tables and compares everything they tell the page.
 
-Every push to `main` publishes it once the tests have passed. For that to work, the source under Settings > Pages has to be set to "GitHub Actions" once. To put other versions of the bot on it, run `python scripts/export_bots.py` with up to five files and commit what it writes.
+Vercel puts every push to `main` online, with the settings in `vercel.json`. To put other versions of the bot on it, run `python scripts/export_bots.py` with up to five files and commit what it writes.
 
 ## Train
 
