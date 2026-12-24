@@ -16,7 +16,7 @@ export function comeFrom(origin, el, duration = 280) {
 }
 
 // Send a copy of `el` to `goal`. The page may already show the table without `el`.
-export function sendTo(goal, el, duration = 380) {
+export function sendTo(goal, el) {
   if (calm() || !goal || !el) return;
   const a = el.getBoundingClientRect(), b = centreOf(goal);
   const copy = el.cloneNode(true);
@@ -25,7 +25,7 @@ export function sendTo(goal, el, duration = 380) {
   document.body.append(copy);
   copy.animate([{ transform: "none" }, {
     transform: `translate(${b.x - a.left - a.width / 2}px, ${b.y - a.top - a.height / 2}px)`,
-  }], { duration, easing: "cubic-bezier(.4, 0, .3, 1)" }).finished.finally(() => copy.remove());
+  }], { duration: 380, easing: "cubic-bezier(.4, 0, .3, 1)" }).finished.finally(() => copy.remove());
 }
 
 // Turn cards over where they lie, one after the other.

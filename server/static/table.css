@@ -174,7 +174,10 @@ body {
 
 /* ---- Things with an edge: the two round buttons, and the plaques you act with */
 
+.puck, .plaque { box-shadow: 0 .22rem 0 var(--edge), .18rem .4rem 0 var(--shade); }
+
 .puck {
+  --edge: #c3bfb2;
   position: absolute;
   top: 0;
   left: 0;
@@ -185,14 +188,12 @@ body {
   offset-rotate: 0deg; /* it slides along the line without turning */
   border-radius: 50%;
   background: var(--stock);
-  box-shadow: 0 .22rem 0 #c3bfb2, .18rem .4rem 0 var(--shade);
   font-size: .6rem;
   font-weight: 800;
   line-height: 1.05;
   text-align: center;
 }
-#action { background: var(--action); box-shadow: 0 .22rem 0 #b98d0f, .18rem .4rem 0 var(--shade); }
-#action { font-size: .8rem; }
+#action { --edge: #b98d0f; background: var(--action); font-size: .8rem; }
 .puck i { display: none; }
 
 /* In a window that is too short for the table your options stay in sight. The strip they lie on is
@@ -221,7 +222,6 @@ body {
   padding: .35rem .95rem;
   border: 0;
   border-radius: .5rem;
-  box-shadow: 0 .22rem 0 var(--edge), .18rem .4rem 0 var(--shade);
   color: var(--ink);
   font: 700 1.0625rem/1 Besley, Georgia, serif;
   cursor: pointer;
@@ -273,7 +273,6 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 .wash { fill: var(--cloth); }
 .line { fill: none; stroke: var(--suit); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .line.thin { stroke-width: 1.5; }
-.gap { fill: var(--stock); }
 .gapline { fill: none; stroke: var(--stock); stroke-width: 1.4; stroke-linecap: round; }
 .back { fill: #234a7d; }
 
@@ -346,7 +345,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 
 @media (max-width: 960px), (max-aspect-ratio: 1/1) {
   html { font-size: clamp(13px, min(4.1vw, 1.9svh), 24px); }
-  body { --chip: 1.85; --fifths: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  body { --chip: 1.85; }
 
   #cloth {
     grid-template:
@@ -357,7 +356,8 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
       "count count count count count" auto
       "hint hint hint hint hint" auto
       "history history history history history" auto
-      "print print print print print" auto / var(--fifths);
+      "print print print print print" auto;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     column-gap: .15rem;
     height: auto;
     min-height: 0;
@@ -415,8 +415,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #middle .bet.place-5 { left: 80%; }
   #middle .bet.place-0 { right: 0; bottom: .55rem; left: auto; flex-direction: row; align-items: end; justify-content: center; gap: .4rem; width: 45%; }
 
-  .puck { width: 2.3rem; height: 2.3rem; box-shadow: 0 .15rem 0 #c3bfb2, .1rem .25rem 0 var(--shade); }
-  #action { box-shadow: 0 .15rem 0 #b98d0f, .1rem .25rem 0 var(--shade); }
+  .puck { width: 2.3rem; height: 2.3rem; box-shadow: 0 .15rem 0 var(--edge), .1rem .25rem 0 var(--shade); }
   #action { font-size: .56rem; }
   .puck b { display: none; }
   .puck i { display: block; font-size: 1.1rem; font-style: normal; }

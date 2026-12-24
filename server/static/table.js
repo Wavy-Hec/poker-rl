@@ -56,7 +56,7 @@ function update(next) {
   if (newTable) layLine();
   placeButtons(!newTable);
   if (before && !sameHand) dealHands();
-  tellNews(sameHand ? before : null);
+  announce(sameHand ? before : null);
 }
 
 function setPlaces(count) {
@@ -147,7 +147,7 @@ function drawHistory() {
   // On a phone the list is below the table, under the hint.
   show($("#story"), lines.length ? `<p></p><a href="#hint">See every move</a>` : "");
   if (!changed) return; // so a line that is open stays open
-  if (lines.length) tell(null);
+  if (lines.length) tellStory(null);
   fitHistory();
 }
 
@@ -163,14 +163,15 @@ function linesOf(log) {
   return lines;
 }
 
-function row({ seats, said, street, action, chances }, n) {
+function row(line, n) {
+  const { seats, said, street, action, chances } = line;
   const bar = chances?.map((share, m) => (share >= 0.01 || m === action)
     && `<i class="${MOVES[m].look} ${m === action ? "made" : ""}" style="flex-grow: ${share}"></i>`);
   const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
   return `<li data-line="${n}">
     <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
     ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>
-      <p>${habits(lines[n])}</p>` : ""}</li>`;
+      <p>${habits(line)}</p>` : ""}</li>`;
 }
 
 // "Seat 2", or "Seats 2, 3 and 4"
@@ -193,7 +194,7 @@ const explain = (line) => `${who(line.seats)} ${line.said} ${STREETS[line.street
 
 // The sentence under the board is about the least likely move, or about the line you pick. On a
 // phone the board is out of sight by then, so the sentence also opens in the line itself.
-function tell(pointedAt) {
+function tellStory(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
   const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
   const surprise = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
@@ -219,8 +220,10 @@ function fitHistory() {
 
 $("#history").addEventListener("scroll", fitHistory, true);
 $("#history").addEventListener("click", (event) => {
+  if (!event.target.closest(".more")) return;
   const list = $("#history ol");
-  if (event.target.closest(".more")) list.scrollTop = list.scrollTop + list.clientHeight < list.scrollHeight ? list.scrollHeight : 0;
+  const atTheEnd = list.scrollTop + list.clientHeight >= list.scrollHeight;
+  list.scrollTop = atTheEnd ? 0 : list.scrollHeight;
 });
 
 // With a mouse it is enough to point at a line. On a phone it takes a tap, because a line that
@@ -229,7 +232,7 @@ for (const type of ["pointerover", "pointerleave", "click"]) {
   $("#history").addEventListener(type, (event) => {
     if (phone.matches && type !== "click") return;
     const line = lines[event.target.closest("[data-line]")?.dataset.line];
-    if (lines.length) tell(line?.chances ? line : null);
+    if (lines.length) tellStory(line?.chances ? line : null);
   });
 }
 
@@ -263,11 +266,11 @@ function placeButtons(animated) {
 function drawMoves() {
   if (!show($("#moves"), moves())) return;
   movesChanged = performance.now();
-  findYourCards();
+  scrollToYourCards();
 }
 
 // In a short window your cards may be out of sight when you have to decide.
-function findYourCards() {
+function scrollToYourCards() {
   if (state?.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
 }
 
@@ -302,7 +305,7 @@ addEventListener("keydown", (event) => {
 
 // ---- For screen readers: what happened since the state before
 
-function tellNews(before) {
+function announce(before) {
   const seen = before?.log.length ?? 0, dealt = state.board.slice(before?.board.length ?? 0);
   const news = state.log.slice(seen).map((entry) => `${state.seats[entry.seat].name} ${entry.said}.`);
   if (dealt.length) news.push(`On the board: ${dealt.map(cardName).join(", ")}.`);
@@ -332,6 +335,6 @@ function lost(why) {
 
 document.body.insertAdjacentHTML("afterbegin", `<svg id="drawn-once" aria-hidden="true"><defs>${chips.chipDefs}${cardDefs}</defs></svg>`);
 addEventListener("resize", redraw);
-matchMedia("(orientation: portrait)").addEventListener("change", findYourCards); // you turned the phone
+matchMedia("(orientation: portrait)").addEventListener("change", scrollToYourCards); // you turned the phone
 document.fonts.load("600 16px Besley").then(redraw, () => {}); // names are wider or narrower in it
 connect(update, lost);
