@@ -49,9 +49,13 @@ def buttons(page):
 
 
 def play_until(page, wanted):
-    """Call or check until there is a button that says `wanted`."""
-    while wanted not in " ".join(buttons(page).all_inner_texts()):
-        page.keyboard.press("c")
+    """Call or check, if need be for several hands, until there is a button that says `wanted`."""
+    for _ in range(100):
+        offered = " ".join(buttons(page).all_inner_texts())
+        if wanted in offered:
+            return
+        page.keyboard.press("n" if "Next hand" in offered else "c")
+    pytest.fail(f'There was never a button that says "{wanted}".')
 
 
 def test_the_bots_sit_down_in_the_order_of_the_list(page):
@@ -136,9 +140,14 @@ def test_a_refresh_finds_the_same_hand_with_both_buttons_beside_each_other(page)
         const { button, toSpeak, result } = JSON.parse(sessionStorage["poker-rl"]);
         return button === 0 && toSpeak[0] === 0 && !result;
     }"""
-    while buttons(page) and not page.evaluate(my_turn_as_dealer):
+    for _ in range(100):
+        buttons(page)
+        if page.evaluate(my_turn_as_dealer):
+            break
         page.keyboard.press("c")
         page.keyboard.press("n")
+    else:
+        pytest.fail("You never had to act as the dealer.")
     before = page.evaluate(LOOK)
     page.reload()
     buttons(page)
