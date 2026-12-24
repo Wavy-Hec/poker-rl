@@ -7,6 +7,7 @@
 
 import argparse
 import os
+from dataclasses import replace
 
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.callbacks import MaskableEvalCallback
@@ -25,7 +26,6 @@ def _make_env_fn(opponent_pool, cfg, rank):
         env = NLHESelfPlayEnv(
             opponent_pool=opponent_pool,
             num_players=cfg.num_players,
-            rotate_hero=True,
             seed=cfg.seed + rank,
         )
         return Monitor(env)  # logs rollout/ep_rew_mean, the training reward in big blinds
@@ -75,7 +75,6 @@ def build_model(cfg: TrainConfig):
 
 
 def train(cfg: TrainConfig):
-    os.makedirs(cfg.save_dir, exist_ok=True)
     best_dir = os.path.join(cfg.save_dir, cfg.run_name)
     os.makedirs(best_dir, exist_ok=True)
 
@@ -84,7 +83,7 @@ def train(cfg: TrainConfig):
     # Callbacks run once per step of all tables together.
     eval_freq = max(cfg.eval_every // cfg.n_envs, 1)
 
-    snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every, verbose=1)
+    snapshot_cb = SnapshotCallback(pool, cfg.snapshot_every)
     # Only logged. Even calling every bet beats random players, so it must not pick the model.
     eval_cb = MaskableEvalCallback(
         eval_env,
@@ -108,7 +107,6 @@ def train(cfg: TrainConfig):
         n_eval_episodes=cfg.baseline_eval_episodes,
         capture_at=cfg.snapshot_every,
         best_model_save_path=best_dir,
-        verbose=1,
     )
 
     ent_cb = EntropyAnnealCallback(start=cfg.ent_coef_start, end=cfg.ent_coef)
@@ -130,13 +128,13 @@ def train(cfg: TrainConfig):
     # The reward scale is only needed to continue training.
     model.get_vec_normalize_env().save(os.path.join(cfg.save_dir, f"{cfg.run_name}_vecnorm.pkl"))
     print(f"Saved final model to {final_path}.zip")
-    print(f"Best-by-eval model (if any) in {best_dir}/best_model.zip")
+    print(f"The version that did best against the frozen copy (none in a very short run): {best_dir}/best_model.zip")
     return model
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Train NLHE MaskablePPO self-play agent")
-    p.add_argument("--smoke", action="store_true", help="fast 2-player sanity preset")
+    p = argparse.ArgumentParser(description="Train the bot by self-play")
+    p.add_argument("--smoke", action="store_true", help="two players for about a minute, to check that everything works")
     p.add_argument("--num-players", type=int)
     p.add_argument("--total-timesteps", type=int)
     p.add_argument("--n-envs", type=int)
@@ -151,25 +149,11 @@ def parse_args():
 
 
 def main():
-    args = parse_args()
-    cfg = smoke() if args.smoke else TrainConfig()
-    overrides = {
-        "num_players": args.num_players,
-        "total_timesteps": args.total_timesteps,
-        "n_envs": args.n_envs,
-        "n_steps": args.n_steps,
-        "batch_size": args.batch_size,
-        "snapshot_every": args.snapshot_every,
-        "eval_every": args.eval_every,
-        "eval_episodes": args.eval_episodes,
-        "run_name": args.run_name,
-        "seed": args.seed,
-    }
-    for k, v in overrides.items():
-        if v is not None:
-            setattr(cfg, k, v)
-
-    print("Training config:", cfg.asdict())
+    options = vars(parse_args())
+    cfg = smoke() if options.pop("smoke") else TrainConfig()
+    # Every other option has the name of the setting it changes.
+    cfg = replace(cfg, **{name: value for name, value in options.items() if value is not None})
+    print("Training config:", cfg)
     train(cfg)
 
 
