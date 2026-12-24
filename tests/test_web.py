@@ -17,7 +17,10 @@ from sb3_contrib import MaskablePPO
 from poker_rl.agents import PolicyAgent
 from poker_rl.agents.network import SmallChips
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
+from poker_rl.env.observation import made_hand
 from server.game_session import GameSession
+
+from test_env import some_cards
 
 ROOT = Path(__file__).parent.parent
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not installed")
@@ -129,6 +132,16 @@ def test_the_networks_give_the_same_chances_in_the_browser(exported):
     told = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
     ours = [[agent.probabilities(np.array(case["sees"]), case["legal"]) for case in cases] for agent in agents]
     assert np.abs(np.array(told) - np.array(ours)).max() < 1e-5
+
+
+@needs_node
+def test_a_made_hand_counts_the_same_in_the_browser():
+    rng = np.random.default_rng(1)
+    cards = [some_cards(rng, 2, 7) for _ in range(3000)]
+    cases = [(cards[:2], cards[2:]) for cards in cards]
+    ours = [made_hand(*case) for case in cases]
+    assert node("made_hands.mjs", cases) == ours
+    assert set(ours) == {kind / 4 for kind in range(9)}
 
 
 @needs_node
