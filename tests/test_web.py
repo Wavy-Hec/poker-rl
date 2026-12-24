@@ -19,7 +19,7 @@ from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from server.game_session import GameSession
 
 ROOT = Path(__file__).parent.parent
-pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not installed")
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not installed")
 
 spec = importlib.util.spec_from_file_location("export_bots", ROOT / "scripts" / "export_bots.py")
 export_bots = importlib.util.module_from_spec(spec)
@@ -80,6 +80,7 @@ def play_a_hand(session, bot, rng):
     }
 
 
+@needs_node
 @pytest.mark.parametrize("players", [2, 3, 4, 5, 6])
 def test_both_tables_say_the_same_after_every_step(players):
     bot, rng = Whimsical(players), np.random.default_rng(players)
@@ -91,26 +92,74 @@ def test_both_tables_say_the_same_after_every_step(players):
     assert told["views"] == sum(len(hand["views"]) for hand in hands)
 
 
-def test_the_network_gives_the_same_chances_in_the_browser():
+@pytest.fixture
+def exported(tmp_path, monkeypatch):
+    """Two small untrained networks, exported as if both had 3 million steps behind them."""
+    monkeypatch.setattr(export_bots, "FOLDER", tmp_path)
+    (tmp_path / "old.bin").write_bytes(b"from an earlier export")
     env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=6, seed=0)
-    model = MaskablePPO("MlpPolicy", env, seed=0, device="cpu", policy_kwargs={"net_arch": [16, 8]})
-    agent = PolicyAgent(model.policy)
-    layers, numbers = export_bots.numbers_of(model.policy)
-    assert layers == [54, 16, 8, 5]
+    paths = []
+    for seed, hidden in (1, [16, 8]), (2, [8]):
+        model = MaskablePPO("MlpPolicy", env, seed=seed, device="cpu", policy_kwargs={"net_arch": hidden})
+        model.num_timesteps = 3_000_000 + seed
+        paths.append(tmp_path / f"{seed}.zip")
+        model.save(paths[-1])
+    export_bots.export(paths)
+    return tmp_path, [PolicyAgent.load(path) for path in paths]
 
+
+def test_both_are_exported_even_if_they_are_the_same_age(exported):
+    folder, _ = exported
+    bots = json.loads((folder / "bots.json").read_text())
+    assert [(bot["name"], bot["layers"]) for bot in bots] == [("3M", [54, 16, 8, 5]), ("3M", [54, 8, 5])]
+    assert sorted(bot["file"] for bot in bots) == sorted(path.name for path in folder.glob("*.bin"))
+
+
+@needs_node
+def test_the_networks_give_the_same_chances_in_the_browser(exported):
+    folder, agents = exported
     rng = np.random.default_rng(0)
     cases = []
     for _ in range(200):
         obs = np.append((rng.random(52) < 0.1).astype(float), rng.integers(0, 101, 2))
         mask = [True, True, *(rng.random(3) < 0.6).tolist()]
         cases.append({"sees": obs.tolist(), "legal": mask})
-    told = node("ask_network.mjs", {"layers": layers, "numbers": numbers.tolist(), "cases": cases})
-    ours = [agent.probabilities(np.array(case["sees"]), case["legal"]).tolist() for case in cases]
+    told = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
+    ours = [[agent.probabilities(np.array(case["sees"]), case["legal"]) for case in cases] for agent in agents]
     assert np.abs(np.array(told) - np.array(ours)).max() < 1e-5
 
 
+@needs_node
+def test_moves_and_cards_are_drawn_fairly():
+    chances = [0.05, 0.4, 0, 0.35, 0.2]
+    told = node("draw.mjs", {"chances": chances, "times": 50_000})
+    assert told["moves"][2] == 0
+    assert np.abs(np.array(told["moves"]) - chances).max() < 0.01
+    # How often each of the 52 cards is the first one you get: 1 in 52, give or take a fifth
+    assert len(told["cards"]) == 52
+    assert max(abs(share * 52 - 1) for share in told["cards"]) < 0.2
+
+
 def test_the_bots_on_the_site_are_complete():
-    for bot in json.loads((ROOT / "web" / "bots" / "bots.json").read_text()):
+    bots = json.loads((ROOT / "web" / "bots" / "bots.json").read_text())
+    assert 1 <= len(bots) <= 5
+    for bot in bots:
         sizes = zip(bot["layers"], bot["layers"][1:])
         numbers = sum(before * after + after for before, after in sizes)
         assert (ROOT / "web" / "bots" / bot["file"]).stat().st_size == 4 * numbers
+
+
+@pytest.mark.parametrize("count", [0, 6])
+def test_nothing_is_written_if_the_bots_do_not_fit_the_table(tmp_path, monkeypatch, count):
+    monkeypatch.setattr(export_bots, "FOLDER", tmp_path)
+    with pytest.raises(SystemExit, match="one to five"):
+        export_bots.export(["bot.zip"] * count)
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_old_bots_stay_if_a_new_one_cannot_be_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(export_bots, "FOLDER", tmp_path)
+    (tmp_path / "bot-1.bin").write_bytes(b"old")
+    with pytest.raises(FileNotFoundError):
+        export_bots.export([tmp_path / "typo.zip"])
+    assert (tmp_path / "bot-1.bin").read_bytes() == b"old"

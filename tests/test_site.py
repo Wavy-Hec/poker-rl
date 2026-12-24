@@ -1,0 +1,147 @@
+"""Open the website in Chrome and play a few hands. Skipped where Playwright isn't installed."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+ROOT = Path(__file__).parent.parent
+SITE = "http://poker.test/poker-rl/"
+FASTER = """
+    const wait = setTimeout, now = performance.now.bind(performance);
+    window.setTimeout = (f, ms) => wait(f, ms / 20);
+    performance.now = () => 20 * now();
+"""
+LOOK = "() => [...document.querySelectorAll('.seat, #board, #moves')].map((el) => el.innerHTML).join()"
+
+
+def answer(route):
+    """Hand out the files as on GitHub Pages: web/ goes over the ones from the server."""
+    name = route.request.url.removeprefix(SITE).split("?")[0].removeprefix("static/") or "index.html"
+    file = ROOT / "web" / name
+    route.fulfill(path=file if file.exists() else ROOT / "server" / "static" / name)
+
+
+@pytest.fixture(params=[(1280, 800), (375, 553)], ids=["laptop", "small phone"])
+def page(request):
+    width, height = request.param
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", answer)
+        page.add_init_script(FASTER)
+        page.goto(SITE)
+        yield page
+        browser.close()
+        assert errors == []
+
+
+def buttons(page):
+    """Wait for your options, and until the page no longer takes a click for a double click."""
+    page.wait_for_selector("#moves button")
+    page.wait_for_timeout(25)
+    return page.locator("#moves button")
+
+
+def play_until(page, wanted):
+    """Call or check until there is a button that says `wanted`."""
+    while wanted not in " ".join(buttons(page).all_inner_texts()):
+        page.keyboard.press("c")
+
+
+def test_the_bots_sit_down_in_the_order_of_the_list(page):
+    names = [bot["name"] for bot in json.loads((ROOT / "web" / "bots" / "bots.json").read_text())]
+    names += [names[-1]] * (5 - len(names))
+    buttons(page)
+    assert page.locator(".trained").all_inner_texts() == ["", *(f"{name} steps" for name in names)]
+
+
+def test_the_count_is_the_sum_of_the_hands(page):
+    total = 0
+    for _ in range(4):
+        play_until(page, "Next hand")
+        result = re.search(r"You (gained|lost) (\d+)", page.inner_text("#message"))
+        if result:
+            total += int(result[2]) if result[1] == "gained" else -int(result[2])
+        count = f"{abs(total)} chip{'s' if abs(total) > 1 else ''} {'up' if total > 0 else 'down'}"
+        assert (count if total else "even") in page.inner_text("#count")
+        buttons(page).first.click()
+    play_until(page, "Next hand")
+    page.click("text=Start over")
+    buttons(page)
+    assert "After" not in page.inner_text("#count") or "After 1 hand " in page.inner_text("#count")
+
+
+@pytest.mark.parametrize("trouble", [
+    "Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('blocked'); } })",
+    "sessionStorage['poker-rl'] = '{\"hand\": 3}'",
+    "sessionStorage['poker-rl'] = 'nonsense'",
+], ids=["storage blocked", "half a save", "damaged save"])
+def test_trouble_with_the_saved_hand_does_not_stop_the_game(page, trouble):
+    page.add_init_script(trouble)
+    page.reload()
+    play_until(page, "Next hand")
+
+
+def test_a_move_for_an_earlier_decision_does_not_count(page):
+    play_until(page, "All in")
+    before = page.evaluate(LOOK)
+    page.evaluate("import('./static/connection.js').then(({ send }) => send({ action: 1, decision: -1 }))")
+    assert page.evaluate(LOOK) == before
+
+
+def test_you_see_your_cards_when_you_have_to_decide(page):
+    play_until(page, "All in")
+    assert cards_are_in_sight(page)
+    # The same after turning the phone
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["height"], "height": size["width"]})
+    page.wait_for_timeout(200)
+    assert cards_are_in_sight(page)
+
+
+def cards_are_in_sight(page):
+    cards = page.locator("#seat-0 .hand").bounding_box()
+    options = page.locator("#moves button").first.bounding_box()
+    return cards["y"] >= 0 and cards["y"] + cards["height"] <= options["y"] + 3
+
+
+def test_the_sentence_about_a_line_of_the_history_is_in_sight(page):
+    play_until(page, "Next hand")
+    number = page.locator("#history li:not(.marked)", has=page.locator(".bar")).first.get_attribute("data-line")
+    line = page.locator(f'#history [data-line="{number}"]')
+    sentence = line.locator("p").text_content()
+    line.click()
+    assert is_in_sight(page, sentence)
+    # On a phone the window gets taller when the address bar slides away
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": size["height"] + 60})
+    page.wait_for_timeout(200)
+    assert is_in_sight(page, sentence)
+
+
+def is_in_sight(page, sentence):
+    boxes = [p.bounding_box() for p in page.locator("p:visible", has_text=sentence).all()]
+    return any(box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"] for box in boxes)
+
+
+def test_a_refresh_finds_the_same_hand_with_both_buttons_beside_each_other(page):
+    # Play until you are the dealer and have to act, because then both lie in front of you.
+    my_turn_as_dealer = """() => {
+        const { button, toSpeak, result } = JSON.parse(sessionStorage["poker-rl"]);
+        return button === 0 && toSpeak[0] === 0 && !result;
+    }"""
+    while buttons(page) and not page.evaluate(my_turn_as_dealer):
+        page.keyboard.press("c")
+        page.keyboard.press("n")
+    before = page.evaluate(LOOK)
+    page.reload()
+    buttons(page)
+    assert page.evaluate(LOOK) == before
+    dealer, action = page.locator("#dealer").bounding_box(), page.locator("#action").bounding_box()
+    assert abs(action["x"] - dealer["x"] - dealer["width"]) < 1

@@ -13,7 +13,8 @@ const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
 export class Game {
   #bots; // not among the fields that a refresh of the page has to keep
 
-  // Bots sit in the order given, and the last one takes every seat that is left.
+  // Bots sit in the order given, and the last one takes every seat that is left. Your own seat
+  // gets none, because there is no bots[-1].
   constructor(bots, players = 6) {
     this.#bots = Array.from({ length: players }, (_, seat) => bots[Math.min(seat, bots.length) - 1]);
     this.players = players;
@@ -268,7 +269,8 @@ export class Game {
   }
 
   // What a network gets to see: a flag for each of the 52 cards that is its own or on the board,
-  // the chips it has put in, and the most that anyone has put in.
+  // the chips it has put in, and the most that anyone has put in. The cards are in RLCard's order,
+  // which starts with the ace, because the networks were trained on it.
   sees(seat) {
     const input = Array(54).fill(0);
     for (const [suit, rank] of [...this.cards[seat], ...this.board]) {

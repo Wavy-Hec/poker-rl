@@ -12,6 +12,7 @@ import numpy as np
 from torch import nn
 
 ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "web" / "bots"
 sys.path.insert(0, str(ROOT))
 
 from poker_rl.agents import PolicyAgent  # noqa: E402
@@ -27,18 +28,21 @@ def numbers_of(policy):
     return layers, np.concatenate([part.detach().cpu().numpy().ravel() for part in parts]).astype("<f4")
 
 
-def main():
-    paths = sys.argv[1:] or find_checkpoints(ROOT / "models", 5)
-    folder = ROOT / "web" / "bots"
+def export(paths):
+    if not 1 <= len(paths) <= 5:
+        sys.exit(f"The table has room for one to five bots, not {len(paths)}.")
+    agents = [PolicyAgent.load(path) for path in paths]  # before anything is deleted
+    for old in FOLDER.glob("*.bin"):
+        old.unlink()
     bots = []
-    for path in paths:
-        agent = PolicyAgent.load(path)
+    for number, (path, agent) in enumerate(zip(paths, agents), 1):
         layers, numbers = numbers_of(agent.policy)
-        numbers.tofile(folder / f"{agent.name}.bin")
-        bots.append({"name": agent.name, "file": f"{agent.name}.bin", "layers": layers})
+        file = f"bot-{number}.bin"
+        numbers.tofile(FOLDER / file)
+        bots.append({"name": agent.name, "file": file, "layers": layers})
         print(f"{path}: {agent.name}, {len(numbers):,} numbers")
-    (folder / "bots.json").write_text(json.dumps(bots) + "\n")
+    (FOLDER / "bots.json").write_text(json.dumps(bots) + "\n")
 
 
 if __name__ == "__main__":
-    main()
+    export(sys.argv[1:] or find_checkpoints(ROOT / "models", 5))

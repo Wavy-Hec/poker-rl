@@ -1,6 +1,6 @@
 // The bots: small networks, read from files that scripts/export_bots.py wrote.
 
-// bots.json lists them from the least to the most trained, with the sizes of their layers.
+// bots.json lists them in the order in which they sit down, with the sizes of their layers.
 export async function loadBots() {
   const read = async (file) => {
     const answer = await fetch(new URL(`bots/${file}`, import.meta.url));
@@ -19,7 +19,10 @@ export async function loadBots() {
 // score, which becomes a chance. Moves that aren't legal get none.
 export function think(numbers, layers, input, legal) {
   let read = 0;
-  const next = (count) => numbers.subarray(read, (read += count));
+  const next = (count) => {
+    read += count;
+    return numbers.subarray(read - count, read);
+  };
   let values = input;
   for (let l = 1; l < layers.length; l++) {
     const weights = next(layers[l] * values.length), biases = next(layers[l]);
@@ -27,6 +30,7 @@ export function think(numbers, layers, input, legal) {
       values.reduce((sum, value, i) => sum + value * weights[unit * values.length + i], bias));
     values = l < layers.length - 1 ? sums.map(Math.tanh) : sums;
   }
+  // Only the differences between scores matter. Without the highest, exp() can't overflow.
   const highest = Math.max(...values.filter((_, move) => legal[move]));
   const shares = values.map((score, move) => (legal[move] ? Math.exp(score - highest) : 0));
   const total = shares.reduce((a, b) => a + b);

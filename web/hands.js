@@ -60,6 +60,6 @@ function strength(five) {
   const straight = ranks.length === 5 && ranks[0] - ranks[4] === 4;
   if (straight) return [flush ? 8 : 4, ...ranks];
   if (flush) return [5, ...ranks];
-  const shape = ranks.map((rank) => counts.get(rank)).join("");
+  const shape = ranks.map((rank) => counts.get(rank)).join(""); // "221" is two pair
   return [{ 41: 7, 32: 6, 311: 3, 221: 2, 2111: 1, 11111: 0 }[shape], ...ranks];
 }

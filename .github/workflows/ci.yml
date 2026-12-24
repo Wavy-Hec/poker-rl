@@ -22,6 +22,7 @@ jobs:
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
+          pip install playwright  # for test_site.py, which opens the page in the Chrome that is already here
 
       - name: Run tests
         env:
@@ -38,6 +39,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
+    concurrency: website  # one at a time
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
