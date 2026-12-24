@@ -12,17 +12,19 @@ It doesn't play well yet. I released two versions from the same run. The one sav
 
 ## Setup
 
-```bash
-pip install -r requirements.txt
-```
-
-On Linux this downloads about 3 GB, because PyTorch comes with everything for NVIDIA GPUs. Without one, install the small version first:
+You need Python 3.10 or newer. On Linux, PyTorch comes with everything for NVIDIA GPUs, which is a download of about 3 GB. Without such a GPU, install the small version first:
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
-To skip training, download both versions from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest). Put `best_model.zip` at `models/nlhe_6max/best_model.zip` and `nlhe_6max_final.zip` at `models/nlhe_6max_final.zip`. The first one is the version from 150,000 steps. That run kept whichever version won the most against random players under that name. This says little, because calling every bet already beats them by 2 to 3 big blinds a hand.
+Then everything else:
+
+```bash
+pip install -r requirements.txt
+```
+
+To skip training, download both versions from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest). Put `best_model.zip` at `models/nlhe_6max/best_model.zip` and `nlhe_6max_final.zip` at `models/nlhe_6max_final.zip`. The first one is the version from 150,000 steps. Its name is left over from my old code, which saved whichever version had won the most against random players as `best_model.zip`. That says little, because calling every bet already beats them by 2 to 3 big blinds a hand.
 
 If you get a `libstdc++` error, your system library is older than the one the Python packages need. Run the same command through `scripts/with_env.sh`, which loads conda's copy instead:
 
@@ -44,7 +46,9 @@ In the terminal, where you see less of the bots' cards and thinking:
 python scripts/play_cli.py --hands 20
 ```
 
-Under every seat it says how long that version of the bot trained, so "150k steps" is the one saved after 150,000. When a hand is over all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how often it folds, calls, raises or goes all in there, and the arrow points at what it did this time. Pick a line to read the numbers.
+### At the table
+
+Under each bot's name it says how long that version trained, so "150k steps" is the one saved after 150,000. When a hand is over, all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how likely it was to fold, call, raise or go all in there. The arrow and the percentage are for the move it made. Pick a line to read the rest.
 
 Your buttons have keys, always the first letter: F to fold, C to check or call, S for the small bet or raise and B for the big one, A to go all in, and N for the next hand. If only one size is possible the button just says Bet or Raise, so its key is B or R. After folding, S skips to the end.
 
@@ -58,7 +62,11 @@ Some things about the table that aren't obvious:
 - When everyone left is all in, their cards are turned up and the board is dealt one street at a time.
 - Refreshing the page doesn't lose your hand.
 
-The server looks in `models/` for the longest run it can find and seats its checkpoints from the youngest to the most trained. If there are fewer checkpoints than seats, the most trained one takes the rest. If there are more, it picks some from the whole run and always the last one. If there are none, the bots play at random. You can choose for yourself with `POKER_MODEL` (one or more files, separated by commas), and change the table size with `POKER_PLAYERS` (2 to 6) and how long the bots take to act with `POKER_AI_PACE` (in seconds).
+### Which bots sit down
+
+The server looks in `models/` for the run that trained longest and seats the versions it saved, from the youngest to the most trained. With fewer versions than seats, the most trained one takes the rest. With more, it picks some from the whole run and always the last one. With none, the bots play at random.
+
+You can name the files yourself with `POKER_MODEL` (one or more, separated by commas), set the number of seats with `POKER_PLAYERS` (2 to 6), and set how many seconds a bot takes to act with `POKER_AI_PACE`.
 
 ## The website
 
@@ -76,11 +84,13 @@ tensorboard --logdir models/tb
 
 During the first million steps, when its play changes the most, a version is saved every 100,000 steps, and after that every million. They end up in `models/nlhe_6max_v2/ckpts`, where the web table finds them.
 
+A run leaves two more bots. `models/nlhe_6max_v2_final.zip` is the one from the end. `models/nlhe_6max_v2/best_model.zip` is the version that did best against a copy of itself, frozen after 200,000 steps.
+
 The full run takes about an hour on one CPU core. A GPU hardly helps, because 85% of the time goes into playing hands.
 
-The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then the network also divides the two chip numbers it sees by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took much longer to learn what those are worth.
+The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then the network also divides the two chip numbers it sees by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took the network much longer to learn what the cards are worth.
 
-In TensorBoard, `eval/mean_reward` is the win rate against random players in big blinds, and `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
+In TensorBoard, `eval/mean_reward` is the win rate against random players and `selfplay/vs_baseline_bb` the one against the frozen copy, both in big blinds a hand. `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
 ## Evaluate
 
@@ -89,7 +99,8 @@ In TensorBoard, `eval/mean_reward` is the win rate against random players in big
 python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --episodes 5000
 
 # against five copies of another version
-python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --opponent models/nlhe_6max/best_model.zip
+python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip \
+    --opponent models/nlhe_6max/best_model.zip
 ```
 
 This prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy: over 5,000 hands the interval is several hundred wide, too wide to tell these two versions apart.
@@ -117,6 +128,6 @@ tests/             run with: python -m pytest tests/ -q
                    (test_web.py needs Node.js; test_site.py needs Chrome and pip install playwright)
 ```
 
-Next I'd like to add difficulty levels that use its older versions.
+Next I'd like to add difficulty levels that use older versions of the bot.
 
 The lettering is [Besley](https://github.com/indestructible-type/Besley) by Owen Earl, under the SIL Open Font License. Everything else is under the MIT license.
