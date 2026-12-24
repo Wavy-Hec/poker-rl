@@ -19,7 +19,7 @@ class SnapshotCallback(BaseCallback):
 
     def _on_step(self) -> bool:
         if self.num_timesteps - self._last_snapshot >= self.snapshot_every:
-            self.opponent_pool.add_policy(self.model.policy)
+            self.opponent_pool.add(PolicyAgent(self.model.policy))
             self._last_snapshot = self.num_timesteps
             if self.verbose:
                 print(
@@ -53,7 +53,7 @@ class BaselineEvalCallback(BaseCallback):
 
     def _on_step(self) -> bool:
         if not self._captured and self.num_timesteps >= self.capture_at:
-            self.ref_pool.add_policy(self.model.policy)
+            self.ref_pool.add(PolicyAgent(self.model.policy))
             self._captured = True
             if self.verbose:
                 print(f"[baseline-eval] froze baseline self at t={self.num_timesteps}")

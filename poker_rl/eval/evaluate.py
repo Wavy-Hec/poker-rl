@@ -14,22 +14,31 @@ from ..env import NLHESelfPlayEnv, OpponentPool
 
 
 def evaluate(model_path, opponent_path=None, num_players=6, episodes=5000, seed=123):
-    hero = PolicyAgent.load(model_path, deterministic=False)
+    hero = PolicyAgent.load(model_path)
+    opponent = PolicyAgent.load(opponent_path) if opponent_path is not None else None
+    mbb, ci95 = win_rate(hero, opponent, num_players, episodes, seed)
 
+    print(f"Hero: {model_path}")
+    print(f"Opponents: {opponent_path or 'random'}  |  players: {num_players}  |  hands: {episodes}")
+    print(f"Win rate: {mbb:+.1f} mbb/hand  (95% CI +/- {ci95:.1f})")
+    return mbb, ci95
+
+
+def win_rate(hero, opponent, num_players, episodes, seed):
+    """Seat `hero` with copies of `opponent`, or with random players if that is None.
+
+    Returns its average win in mbb/hand and how far that can be off (95% confidence).
+    """
     pool = OpponentPool(seed=seed)
-    if opponent_path is not None:
-        opp = PolicyAgent.load(opponent_path, deterministic=False)
-        pool.add_policy(opp.policy)
-        label = f"snapshot {opponent_path}"
-    else:
-        label = "random"
-
+    if opponent is not None:
+        pool.add(opponent)
     env = NLHESelfPlayEnv(opponent_pool=pool, num_players=num_players, seed=seed)
+    rng = np.random.default_rng([seed, 1])  # other random numbers than the opponents get
 
     rewards = []
     obs, _ = env.reset()
     while len(rewards) < episodes:
-        action = hero.act(obs, env.action_masks())
+        action = hero.act(obs, env.action_masks(), rng)
         obs, reward, terminated, truncated, _ = env.step(action)
         if terminated or truncated:
             rewards.append(reward)  # in big blinds
@@ -38,13 +47,7 @@ def evaluate(model_path, opponent_path=None, num_players=6, episodes=5000, seed=
     rewards = np.asarray(rewards, dtype=np.float64)
     mean_bb = rewards.mean()
     sem_bb = rewards.std(ddof=1) / math.sqrt(len(rewards))
-    mbb = mean_bb * 1000.0
-    ci95 = 1.96 * sem_bb * 1000.0
-
-    print(f"Hero: {model_path}")
-    print(f"Opponents: {label}  |  players: {num_players}  |  hands: {len(rewards)}")
-    print(f"Win rate: {mbb:+.1f} mbb/hand  (95% CI +/- {ci95:.1f})")
-    return mbb, ci95
+    return mean_bb * 1000.0, 1.96 * sem_bb * 1000.0
 
 
 def main():

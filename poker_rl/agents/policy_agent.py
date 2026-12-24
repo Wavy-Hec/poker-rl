@@ -1,36 +1,44 @@
 """A trained network as a player. Opponents in training, evaluation and the table all use it."""
 
 import numpy as np
-import torch
 from sb3_contrib import MaskablePPO
+
+from .network import layers_of
 
 
 class PolicyAgent:
+    """Works out the moves of a network with NumPy instead of PyTorch.
+
+    In training the other five players think one at a time, several times for each move of the
+    learner. PyTorch needs far longer to get ready for a single question than to answer it.
+    """
+
     def __init__(self, policy, deterministic=False, name="policy"):
-        self.policy = policy
+        self.layers = layers_of(policy)  # a copy, so the agent stays the same if training goes on
         self.deterministic = deterministic
         self.name = name
+        self._rng = np.random.default_rng()
 
     @classmethod
-    def load(cls, path, deterministic=False, device="cpu"):
-        model = MaskablePPO.load(path, device=device)
+    def load(cls, path, deterministic=False):
+        model = MaskablePPO.load(path, device="cpu")
         return cls(model.policy, deterministic=deterministic, name=training_age(model.num_timesteps))
 
     def act(self, obs, mask, rng=None):
-        action, _ = self.policy.predict(
-            np.asarray(obs, dtype=np.float32)[None],
-            deterministic=self.deterministic,
-            action_masks=np.asarray(mask, dtype=bool)[None],
-        )
-        return int(action[0])
+        chances = self.probabilities(obs, mask)
+        if self.deterministic:
+            return int(chances.argmax())
+        return int((rng or self._rng).choice(len(chances), p=chances))
 
     def probabilities(self, obs, mask):
         """The chance the network gives each of the five actions. Illegal ones get zero."""
-        with torch.no_grad():
-            obs, _ = self.policy.obs_to_tensor(np.asarray(obs, dtype=np.float32)[None])
-            mask = np.asarray(mask, dtype=bool)[None]
-            choice = self.policy.get_distribution(obs, action_masks=mask)
-        return choice.distribution.probs[0].cpu().numpy()
+        values = np.asarray(obs, dtype=np.float32)
+        for weights, biases in self.layers[:-1]:
+            values = np.tanh(weights @ values + biases)
+        weights, biases = self.layers[-1]
+        scores = np.where(mask, weights @ values + biases, -np.inf)
+        shares = np.exp(scores - scores.max())
+        return shares / shares.sum()
 
 
 def training_age(steps):
