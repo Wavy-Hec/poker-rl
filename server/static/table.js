@@ -27,7 +27,7 @@ const percent = (share) => `${Math.round(share * 100)}%`;
 const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0]);
 
 let state;
-let offline = false;
+let offline = ""; // why there is no table right now
 let lines = []; // the history of the finished hand
 let actionAt = null; // the seat the TO ACT button is at
 let movesChanged = 0; // when your options were last redrawn
@@ -46,7 +46,7 @@ function update(next) {
   const newTable = before?.seats.length !== next.seats.length;
   const sameHand = !newTable && before.hand === next.hand;
   state = next;
-  offline = false;
+  offline = "";
   if (newTable) setPlaces(next.seats.length);
   if (sameHand) moveChipsAway(before);
   next.seats.forEach((seat, i) => drawSeat(seat, i, sameHand ? before.seats[i] : null));
@@ -99,8 +99,6 @@ function handOf(seat, you) {
 
 // ---- The middle
 
-const OFFLINE = "Lost the connection to the table. Trying to get back to it.";
-
 function drawMiddle(sameHand) {
   const { board, pot, collected, result, standing } = state;
   const dealt = $("#board").querySelectorAll(".card").length;
@@ -109,7 +107,7 @@ function drawMiddle(sameHand) {
     turnOver([...$("#board").querySelectorAll(".card")].slice(dealt));
   }
   show($("#pot"), result ? "" : `<span class="heap">${chips.pot(collected)}</span><b>Pot ${pot}</b>`);
-  show($("#message"), offline ? OFFLINE : result?.text ?? "");
+  show($("#message"), offline || (result?.text ?? ""));
   $("#cloth").classList.toggle("over", Boolean(result));
   drawHistory();
 
@@ -119,7 +117,7 @@ function drawMiddle(sameHand) {
 
 function hint() {
   if (state.result) {
-    return "The bars show how often a bot makes each move there, the arrow what it did. Point at a line for the numbers.";
+    return "The bars show how often a bot makes each move there, the arrow what it did. Pick a line to see the numbers.";
   }
   const untrained = state.seats.some((seat) => seat.trained === "random");
   return untrained ? "No trained model was found, so the bots play at random." : "A step is one decision in training.";
@@ -145,10 +143,11 @@ function drawHistory() {
   const key = MOVES.map(({ look, name }) => `<span><i class="${look}"></i>${name}</span>`);
   const changed = show($("#history"), lines.length
     ? `<p class="key">${key.join("")}</p><ol>${lines.map(row).join("")}</ol><button class="plain more"></button>` : "");
-  // On a phone the list is below the table.
-  show($("#story"), lines.length ? `<p></p><a href="#history">See every move</a>` : "");
+  // On a phone the list is below the table, under the hint.
+  show($("#story"), lines.length ? `<p></p><a href="#hint">See every move</a>` : "");
+  if (!changed) return; // so a line that is open stays open
   if (lines.length) tell(null);
-  if (changed) fitHistory();
+  fitHistory();
 }
 
 // Up to three bots share a line if they do the same one after the other with the same chances.
@@ -169,7 +168,8 @@ function row({ seats, said, street, action, chances }, n) {
   const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
   return `<li data-line="${n}">
     <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
-    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>` : ""}</li>`;
+    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>
+      <p>${habits(lines[n])}</p>` : ""}</li>`;
 }
 
 // "Seat 2", or "Seats 2, 3 and 4"
@@ -178,26 +178,29 @@ function who(seats) {
   return names.length > 1 ? `Seats ${listed(names.map((name) => name.replace("Seat ", "")))}` : names[0];
 }
 
-// "Seat 5 folded before the flop. In that spot it folds 6% of the time, calls 52% and raises big 42%."
-function explain({ seats, said, street, to_call, chances }) {
+// "In that spot it folds 6% of the time, calls 52% and raises big 42%."
+function habits({ seats, street, to_call, chances }) {
   const bets = to_call || street === "preflop" ? "raises" : "bets";
   const verbs = ["folds", to_call ? "calls" : "checks", `${bets} small`, `${bets} big`, "goes all in"];
-  const habits = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
-  habits[0] += " of the time";
-  return `${who(seats)} ${said} ${STREETS[street]}. In that spot ${seats.length > 1 ? "each" : "it"} ${listed(habits)}.`;
+  const often = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
+  often[0] += " of the time";
+  return `In that spot ${seats.length > 1 ? "each" : "it"} ${listed(often)}.`;
 }
 
-// The sentence under the board is about the least likely move, or about the line that is pointed
-// at. On a phone that one goes below the list, because the board is out of sight there.
+// "Seat 5 folded before the flop. In that spot it folds ..."
+const explain = (line) => `${who(line.seats)} ${line.said} ${STREETS[line.street]}. ${habits(line)}`;
+
+// The sentence under the board is about the least likely move, or about the line you pick. On a
+// phone the board is out of sight by then, so the sentence also opens in the line itself.
 function tell(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
   const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
   const surprise = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
-  const below = pointedAt && phone.matches, above = pointedAt && !phone.matches;
-  $("#story p").textContent = above ? explain(pointedAt) : surprise;
-  show($("#hint"), below ? explain(pointedAt) : hint());
-  const marked = lines.indexOf(pointedAt ?? least);
-  document.querySelectorAll("#history li").forEach((el, n) => el.classList.toggle("marked", n === marked));
+  $("#story p").textContent = pointedAt ? explain(pointedAt) : surprise;
+  document.querySelectorAll("#history li").forEach((el, n) => {
+    el.classList.toggle("marked", lines[n] === (pointedAt ?? least));
+    el.classList.toggle("told", lines[n] === pointedAt);
+  });
 }
 
 // Where the list has no room for every line it ends on a whole one and says how many are left.
@@ -207,7 +210,7 @@ function fitHistory() {
   const { height } = list.firstElementChild.getBoundingClientRect();
   const room = Math.floor(($("#history").clientHeight - list.offsetTop) / height);
   const tooLong = !phone.matches && lines.length > room;
-  list.style.height = tooLong ? `${(room - 1) * height}px` : "";
+  list.style.height = tooLong ? `${room * height}px` : "";
   const left = Math.round((list.scrollHeight - list.clientHeight - list.scrollTop) / height);
   more.hidden = !tooLong;
   more.textContent = left ? `${left} more` : "Back to the start";
@@ -219,8 +222,11 @@ $("#history").addEventListener("click", (event) => {
   if (event.target.closest(".more")) list.scrollTop = list.scrollTop + list.clientHeight < list.scrollHeight ? list.scrollHeight : 0;
 });
 
-for (const type of ["pointerover", "click", "pointerleave"]) {
+// With a mouse it is enough to point at a line. On a phone it takes a tap, because a line that
+// opens moves the ones below it.
+for (const type of ["pointerover", "pointerleave", "click"]) {
   $("#history").addEventListener(type, (event) => {
+    if (phone.matches && type !== "click") return;
     const line = lines[event.target.closest("[data-line]")?.dataset.line];
     if (lines.length) tell(line?.chances ? line : null);
   });
@@ -256,8 +262,12 @@ function placeButtons(animated) {
 function drawMoves() {
   if (!show($("#moves"), moves())) return;
   movesChanged = performance.now();
-  // In a short window your cards may be out of sight when you have to decide.
-  if (state.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
+  findYourCards();
+}
+
+// In a short window your cards may be out of sight when you have to decide.
+function findYourCards() {
+  if (state?.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
 }
 
 function moves() {
@@ -312,14 +322,15 @@ function redraw() {
   placeButtons(false);
 }
 
-function lost() {
-  offline = true;
+function lost(why) {
+  offline = why;
   redraw();
-  show($("#message"), OFFLINE); // also when there is no table to redraw yet
-  $("#news").textContent = OFFLINE;
+  show($("#message"), why); // also when there is no table to redraw yet
+  $("#news").textContent = why;
 }
 
 document.body.insertAdjacentHTML("afterbegin", `<svg id="drawn-once" aria-hidden="true"><defs>${chips.chipDefs}${cardDefs}</defs></svg>`);
 addEventListener("resize", redraw);
+matchMedia("(orientation: portrait)").addEventListener("change", findYourCards); // you turned the phone
 document.fonts.load("600 16px Besley").then(redraw, () => {}); // names are wider or narrower in it
 connect(update, lost);

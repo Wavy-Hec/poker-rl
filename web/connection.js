@@ -9,16 +9,19 @@ let game, tell, timer;
 
 export async function connect(onState, onLost) {
   tell = onState;
+  let bots;
   try {
-    game = new Game(await loadBots());
+    bots = await loadBots();
   } catch {
-    onLost();
+    onLost("The bots didn’t load. Trying again.");
     setTimeout(() => connect(onState, onLost), 1500);
     return;
   }
-  // A refresh of the page finds its hand again.
-  if (sessionStorage.game) Object.assign(game, JSON.parse(sessionStorage.game));
-  else game.newHand();
+  game = recall(new Game(bots));
+  if (!game) {
+    game = new Game(bots);
+    game.newHand();
+  }
   next();
 }
 
@@ -36,7 +39,7 @@ export function send({ cmd, action, decision }) {
 
 // Tell the page how things stand and move on after a pause, unless it is up to you.
 function next() {
-  sessionStorage.game = JSON.stringify(game);
+  remember();
   tell(game.view());
   clearTimeout(timer);
   if (["you", null].includes(game.waitingFor)) return;
@@ -47,4 +50,22 @@ function next() {
     game.advance();
     next();
   }, pause);
+}
+
+// A refresh of the page finds its hand again, unless the browser forbids the page to store
+// anything or what was stored can't be used. Then a new game starts.
+function remember() {
+  try {
+    sessionStorage["poker-rl"] = JSON.stringify(game);
+  } catch {}
+}
+
+function recall(game) {
+  try {
+    Object.assign(game, JSON.parse(sessionStorage["poker-rl"]));
+    game.view();
+    return game;
+  } catch {
+    return null;
+  }
 }
