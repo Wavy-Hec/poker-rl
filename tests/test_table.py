@@ -34,6 +34,7 @@ class Scripted:
 def table(bots, button, hands=None, board=None, players=None):
     """Seat 0 is the person. `hands` maps a seat to its two cards, for example "SA HA"."""
     session = GameSession(bots=bots, num_players=players or len(bots) + 1, seed=0)
+    session.adviser = Scripted()  # or the last bot would use up its list on your moves
     session.button = button - 1
     session.new_hand()
     for seat, cards in (hands or {}).items():
@@ -407,7 +408,32 @@ def test_what_a_bot_was_thinking_is_sent_only_after_the_hand():
             session.advance()
     log = session.view()["log"]
     assert all(e["chances"] == [0.25, 0.75, 0, 0, 0] for e in log if e["seat"] != 0)
-    assert all("chances" not in e for e in log if e["seat"] == 0)
+
+
+def test_after_the_hand_you_learn_what_the_adviser_would_have_done_with_your_cards():
+    class Adviser(Scripted):
+        def probabilities(self, obs, mask):
+            asked.append((np.flatnonzero(obs[:52]).tolist(), list(obs[52:]), list(mask)))
+            return np.array([0.9, 0.1, 0, 0, 0])
+
+    asked = []
+    session = table([Scripted(), Scripted()], button=0, hands={0: "SA S3"})
+    session.adviser = Adviser()
+    session.act(CALL)
+    # It sees the ace and the three of spades, the 0 chips you have put in and the 2 of the big blind.
+    assert asked == [([0, 2], [0, 2], [True, True, False, True, True])]
+    assert "chances" not in session.view()["log"][0]
+    call_to_the_end(session)
+    assert session.view()["log"][0]["chances"] == [0.9, 0.1, 0, 0, 0]
+
+
+def test_the_most_trained_bot_is_the_adviser_but_a_random_player_is_not_asked():
+    young, old = Scripted(name="150k"), Scripted(name="3M")
+    assert GameSession(bots=[young, old], num_players=6, seed=0).adviser is old
+    session = GameSession(num_players=2, seed=0)
+    session.new_hand()
+    call_to_the_end(session)
+    assert all("chances" not in entry for entry in session.view()["log"] if entry["seat"] == 0)
 
 
 def test_illegal_or_early_actions_change_nothing():

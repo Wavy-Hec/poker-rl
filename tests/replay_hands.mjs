@@ -11,7 +11,7 @@ let views = 0, hand, asked;
 const bot = {
   name: "whimsical",
   chances(sees, legal) {
-    asked = hand.bots.shift();
+    asked = hand.asked.shift();
     if (!isDeepStrictEqual([sees, legal], [asked.sees, asked.legal])) differences.push({ sees, legal, asked });
     return asked.chances;
   },

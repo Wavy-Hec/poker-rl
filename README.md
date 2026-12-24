@@ -48,7 +48,7 @@ python scripts/play_cli.py --hands 20
 
 ### At the table
 
-Under each bot's name it says how long that version trained, so "150k steps" is the one saved after 150,000. When a hand is over, all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how likely it was to fold, call, raise or go all in there. The arrow and the percentage are for the move it made. Pick a line to read the rest.
+Under each bot's name it says how long that version trained, so "150k steps" is the one saved after 150,000. When a hand is over, all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how likely it was to fold, call, raise or go all in there. The arrow and the percentage are for the move it made. Next to your own moves the bar shows what the most trained bot at the table does with your cards. Pick a line to read the rest.
 
 Your buttons have keys, always the first letter: F to fold, C to check or call, S for the small bet or raise and B for the big one, A to go all in, and N for the next hand. If only one size is possible the button just says Bet or Raise, so its key is B or R. After folding, S skips to the end.
 

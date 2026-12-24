@@ -23,6 +23,7 @@ const PLACES = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 5], 6
 const $ = (selector) => document.querySelector(selector);
 const seatOf = (i) => $(`#seat-${i}`);
 const betSpot = (i) => $(`#bet-${i}`);
+const bestBot = () => state.seats.at(-1).trained; // they sit in the order of their training
 const percent = (share) => `${Math.round(share * 100)}%`;
 const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0]);
 
@@ -118,10 +119,11 @@ function drawMiddle(sameHand) {
 }
 
 function hint() {
+  const untrained = bestBot() === "random";
   if (state.result) {
-    return "The bars show how likely each move was. The arrow and number mark the bot’s choice. Pick a line for the rest.";
+    const yours = untrained ? "" : `On your lines, that is the ${bestBot()} bot with your cards. `;
+    return `The bars show how likely each move was. ${yours}The arrow and number mark the move made. Pick a line for the rest.`;
   }
-  const untrained = state.seats.some((seat) => seat.trained === "random");
   return untrained ? "No trained model was found, so the bots play at random."
     : "The bots taught themselves. A step is one decision.";
 }
@@ -157,20 +159,20 @@ function drawHistory() {
 function linesOf(log) {
   const lines = [];
   for (const { seat, said, street, action, to_call, chances } of log) {
-    const last = lines.at(-1);
-    const same = chances && last?.chances && `${last.chances.map(percent)}` === `${chances.map(percent)}`;
+    const last = lines.at(-1), yours = seat === state.you;
+    const same = last && !yours && !last.yours && `${last.chances.map(percent)}` === `${chances.map(percent)}`;
     if (same && last.said === said && last.street === street && last.seats.length < 3) last.seats.push(seat);
-    else lines.push({ seats: [seat], said, street, action, to_call, chances });
+    else lines.push({ seats: [seat], yours, said, street, action, to_call, chances });
   }
   return lines;
 }
 
 function row(line, n) {
-  const { seats, said, street, action, chances } = line;
+  const { seats, yours, said, street, action, chances } = line;
   const bar = chances?.map((share, m) => (share >= 0.01 || m === action)
     && `<i class="${MOVES[m].look} ${m === action ? "made" : ""}" style="flex-grow: ${share}"></i>`);
   const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
-  return `<li data-line="${n}">
+  return `<li data-line="${n}" class="${yours ? "yours" : ""}">
     <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
     ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>
       <p>${habits(line)}</p>` : ""}</li>`;
@@ -182,23 +184,25 @@ function who(seats) {
   return names.length > 1 ? `Seats ${listed(names.map((name) => name.replace("Seat ", "")))}` : names[0];
 }
 
-// "In that spot it folds 6% of the time, calls 52% and raises big 42%."
-function habits({ seats, street, to_call, chances }) {
+// "In that spot it folds 6% of the time, calls 52% and raises big 42%.", or about a move of yours,
+// "With your cards the 3M bot folds ..."
+function habits({ seats, yours, street, to_call, chances }) {
   const bets = to_call || street === "preflop" ? "raises" : "bets";
   const verbs = ["folds", to_call ? "calls" : "checks", `${bets} small`, `${bets} big`, "goes all in"];
   const often = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
   often[0] += " of the time";
-  return `In that spot ${seats.length > 1 ? "each" : "it"} ${listed(often)}.`;
+  const bot = yours ? `With your cards the ${bestBot()} bot` : `In that spot ${seats.length > 1 ? "each" : "it"}`;
+  return `${bot} ${listed(often)}.`;
 }
 
 // "Seat 5 folded before the flop. In that spot it folds ..."
 const explain = (line) => `${who(line.seats)} ${line.said} ${STREETS[line.street]}. ${habits(line)}`;
 
-// The sentence under the board is about the least likely move, or about the line you pick. On a
+// The sentence under the board is about the bots' least likely move, or about the line you pick. On a
 // phone the board is out of sight by then, so the sentence also opens in the line itself.
 function tellStory(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
-  const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
+  const [least] = lines.filter((line) => !line.yours).sort((a, b) => chanceOf(a) - chanceOf(b));
   const surprise = least && chanceOf(least) < 0.9 ? `Least likely move: ${explain(least)}` : "";
   $("#story p").textContent = pointedAt ? explain(pointedAt) : surprise;
   document.querySelectorAll("#history li").forEach((el, n) => {

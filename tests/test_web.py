@@ -73,10 +73,8 @@ def play_a_hand(session, bot, rng):
     return {
         "deck": dealt + board + rest,
         "moves": moves,
-        "bots": [
-            {**asked, "move": entry["action"]}
-            for asked, entry in zip(bot.asked, [entry for entry in session.log if entry["seat"]])
-        ],
+        # It was asked about every move, about yours as the adviser.
+        "asked": [{**asked, "move": entry["action"]} for asked, entry in zip(bot.asked, session.log)],
         "views": views,
     }
 

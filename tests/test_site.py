@@ -145,6 +145,21 @@ def test_the_sentence_about_a_line_of_the_history_is_in_sight(page):
     assert is_in_sight(page, sentence)
 
 
+def test_the_history_tells_what_the_most_trained_bot_does_with_your_cards(page):
+    for _ in range(20):  # you have no move of your own if everyone folds to your big blind
+        play_until(page, "Next hand")
+        if page.locator("#history li.yours").count():
+            break
+        buttons(page).first.click()
+    best = json.loads((ROOT / "web" / "bots" / "bots.json").read_text())[-1]["name"]
+    line = page.locator("#history li.yours").first
+    line.click()
+    sentence = line.locator("p").text_content()
+    assert sentence.startswith(f"With your cards the {best} bot ")
+    assert is_in_sight(page, sentence)
+    assert sum(int(share) for share in re.findall(r"(\d+)%", sentence)) == pytest.approx(100, abs=2)
+
+
 def is_in_sight(page, sentence):
     boxes = [p.bounding_box() for p in page.locator("p:visible", has_text=sentence).all()]
     return any(box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"] for box in boxes)
