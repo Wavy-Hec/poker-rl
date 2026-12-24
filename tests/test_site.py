@@ -148,12 +148,24 @@ def test_the_next_hand_stays_in_reach_while_you_read_the_history(page):
     if page.viewport_size["width"] > 960:
         pytest.skip("Only a phone has the history below the table.")
     play_until(page, "Next hand")
-    page.set_viewport_size({"width": 375, "height": 300})  # so low that even a short history has to scroll
+    page.set_viewport_size({"width": 375, "height": 200})  # so low that even a short history has to scroll
     page.click("text=See every move")
     button, hint = page.locator("#moves button").bounding_box(), page.locator("#hint").bounding_box()
     assert 0 <= button["y"] and button["y"] + button["height"] <= hint["y"]
     page.evaluate("scrollTo(0, document.body.scrollHeight)")
     assert page.locator("#moves button").bounding_box()["y"] >= 0
+
+
+def test_only_after_reading_the_history_a_new_hand_moves_the_page(page):
+    deal = "() => { document.querySelector('#moves button').click(); return scrollY; }"
+    page.set_viewport_size({"width": 667, "height": 375})  # a phone on its side
+    play_until(page, "Next hand")
+    before = page.evaluate("scrollY")
+    assert page.evaluate(deal) == before
+    play_until(page, "Next hand")
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    page.evaluate(deal)
+    assert page.locator("#board").bounding_box()["y"] > -1
 
 
 def test_a_refresh_finds_the_same_hand_with_both_buttons_beside_each_other(page):

@@ -50,6 +50,7 @@ function update(next) {
   offline = "";
   if (newTable) setPlaces(next.seats.length);
   if (sameHand) moveChipsAway(before);
+  else $("#board").scrollIntoView({ block: "nearest", behavior: "instant" }); // you may still be at the history
   next.seats.forEach((seat, i) => drawSeat(seat, i, sameHand ? before.seats[i] : null));
   drawMiddle(sameHand);
   drawMoves();
@@ -122,7 +123,7 @@ function hint() {
   }
   const untrained = state.seats.some((seat) => seat.trained === "random");
   return untrained ? "No trained model was found, so the bots play at random."
-    : "The bots learned by playing themselves. A step is one decision in training.";
+    : "The bots taught themselves. A step is one decision.";
 }
 
 // Bets go into the pot when the next street is dealt, and all of it to the winner at the end.

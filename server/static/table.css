@@ -352,7 +352,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #cloth {
     grid-template:
       "p1 p2 p3 p4 p5" 14rem
-      "middle middle middle middle middle" max(22.3rem, 100svh - 29.6rem)
+      "middle middle middle middle middle" max(21.9rem, 100svh - 29.6rem)
       "p0 p0 p0 p0 p0" 7.4rem
       "moves moves moves moves moves" 5.2rem
       "count count count count count" auto
@@ -373,16 +373,16 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #pot { top: 12.5rem; bottom: auto; display: flex; justify-content: center; align-items: center; gap: .8rem; }
   #pot b { font-size: 2.6rem; }
   #message { top: 1.7rem; bottom: auto; width: auto; font-size: 1.1rem; text-align: center; }
-  #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
+  #story { top: 12.3rem; width: auto; font-size: .9375rem; text-align: center; }
   #story a { display: inline-block; padding: .55rem 1rem; }
   #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: 1rem 0; font-size: .8125rem; } /* below the first screen */
   #print b { display: none; }
   #print p + p { margin-top: 0; }
 
   #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: max(.8125rem, 12px); text-align: center; }
-  #count { grid-area: count; }
+  #count { grid-area: count; padding-bottom: .8rem; }
   #count:empty { display: none; }
-  #count .plain { display: inline; padding: .7rem .5rem; }
+  #count .plain { display: inline; margin: -.7rem 0; padding: .7rem .3rem; } /* larger for a thumb, but not for the line */
   #hint { grid-area: hint; scroll-margin-top: 5rem; } /* below the button for the next hand */
 
   .seat.place-1, .seat.place-2, .seat.place-3, .seat.place-4, .seat.place-5 {
@@ -395,15 +395,21 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .seat:not(.place-0) .stack { align-self: end; }
   .seat:not(.place-0) .hand { align-self: end; gap: .15rem; margin: 0; }
   .name { font-size: 1.0625rem; }
-  .trained { font-size: max(.8125rem, 11.5px); line-height: 1; }
-  .seat:not(.place-0) .said { font-size: max(.75rem, 11px); line-height: 1.1; white-space: normal; }
+  .trained { font-size: .8125rem; line-height: 1; }
+  .seat:not(.place-0) .said { font-size: min(.8rem, 2.65vw); line-height: 1.1; white-space: normal; } /* as large as "pair of threes" allows */
   .amount { font-size: 1.25rem; }
   .hand > .card { width: 1.85rem; }
   .hand > .face-down:last-child { margin-left: -.5rem; }
 
-  .seat.place-0 { scroll-margin-bottom: 5.2rem; grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
+  .seat.place-0 {
+    grid-template-rows: 1fr 1.05rem minmax(1.5rem, auto) auto; /* what you did can take two lines here */
+    grid-template-columns: 4rem 6rem auto;
+    column-gap: .4rem;
+    justify-content: space-between;
+    scroll-margin-bottom: 5.2rem;
+  }
   .place-0 .hand > .card { width: 5.1rem; }
-  .place-0 .name { grid-area: name; font-size: 1.375rem; } /* what you did can take two rows here */
+  .place-0 .name { font-size: 1.375rem; }
   .place-0 .amount { font-size: 1.75rem; }
   .place-0 .said { line-height: 1.1; white-space: normal; }
 
