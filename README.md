@@ -10,7 +10,7 @@ It learned by self-play. During training I froze a copy of the policy every so o
 
 It goes by 55 numbers. 52 of them say which cards it can use, its own two and the ones on the board, but not which are which. Two are the chips it has put in and the most that anyone has. The last one says which hand its own two cards make, from nothing up to a straight flush. The bots I released were trained without that one, so to them two aces on a board of K-7-2 look the same as 7-2 on A-A-K. No bot is told its position, who has folded or how the betting went.
 
-It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It wins about 0.13 big blinds a hand from the younger version, but loses about 0.15 to players who pick their moves at random.
+It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It wins about 0.13 big blinds a hand from the younger version, but loses about 0.15 to players who pick their moves at random. Among five players who follow a few fixed rules it loses about 0.56, and folding every hand would cost it only 0.17.
 
 ## Setup
 
@@ -100,12 +100,17 @@ In TensorBoard, `eval/mean_reward` is the win rate against random players and `s
 # the released 3M bot against random players
 python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip
 
-# and against five copies of its younger version
+# against five copies of its younger version
 python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip \
     --opponent models/nlhe_6max/best_model.zip
+
+# against five players who follow a few fixed rules (poker_rl/agents/simple_player.py)
+python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --opponent simple
 ```
 
-This plays 50,000 hands in a minute or two and prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy, so small differences take more hands. With `--episodes 100000` it is -141 ± 36 against the random players and +167 ± 91 against the younger version.
+This plays 50,000 hands in a minute or two and prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy, so small differences take more hands. With `--episodes 100000` it is -141 ± 36 against the random players, +167 ± 91 against the younger version and -560 ± 51 against the players with fixed rules.
+
+The players with fixed rules are the best measure for a new bot. They play sensibly and never change, while random players lose to anyone who just calls every bet.
 
 How much does a bot give away to someone who knows its weaknesses?
 
@@ -119,7 +124,7 @@ This trains a new bot for a million steps that has nothing to do but beat the fi
 
 ```
 poker_rl/env/      the game as a Gymnasium environment, and the opponent pool
-poker_rl/agents/   random baseline and the trained bot
+poker_rl/agents/   the trained bot, a random player and one with a few fixed rules
 poker_rl/train/    training loop and config
 poker_rl/eval/     win rates, and how much a bot gives away
 server/            FastAPI and WebSocket server, the table's rules and who sits at it

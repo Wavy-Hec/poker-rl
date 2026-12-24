@@ -7,6 +7,8 @@ ENV_ID = "no-limit-holdem"
 FOLD, CHECK_CALL, RAISE_HALF_POT, RAISE_POT, ALL_IN = range(5)
 NUM_ACTIONS = 5
 
+CARDS = [suit + rank for suit in "SHDC" for rank in "A23456789TJQK"]  # in the order of the flags
+
 # What a network is told: 52 card flags (a player's own cards and the board share them), chips the
 # player has put in, the most any player has put in, and what the player's own cards make.
 OBS_DIM = 55
