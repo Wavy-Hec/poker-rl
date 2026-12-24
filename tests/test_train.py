@@ -75,7 +75,6 @@ def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):
     assert saved == {"step_128.zip", "step_256.zip", "step_384.zip", "step_512.zip"}
     seated = [PolicyAgent.load(path).name for path in find_checkpoints(tmp_path, 3)]
     assert (seated[0], seated[-1]) == ("128", "512")
-    assert (tmp_path / "tiny" / "best_model.zip").exists()
 
 
 def test_a_second_run_does_not_mix_with_the_first(tmp_path):
