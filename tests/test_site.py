@@ -92,6 +92,15 @@ def test_the_whole_table_is_in_sight(page):
         .map((el) => el.textContent || el.id)""") == []
 
 
+@pytest.mark.parametrize("page", [(800, 292), (640, 280)], ids=["800x292", "640x280"], indirect=True)
+def test_a_long_result_is_not_covered_by_the_round_buttons(page):
+    play_until(page, "Next hand")
+    long = "You and Seat 3 split a pot of 500 with two pair, kings and nines, 250 each. You gained 150."
+    page.locator("#message").evaluate("(el, text) => { el.textContent = text; }", long)
+    line = box(page, "#middle")["y"]  # the buttons lie on it
+    assert box(page, "#message")["y"] >= line + box(page, "#dealer")["h"] / 2
+
+
 def test_the_count_is_the_sum_of_the_hands(page):
     total = 0
     for _ in range(4):
