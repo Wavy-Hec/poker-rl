@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from poker_rl.agents import PolicyAgent
-from .game_session import GameSession
+from .game_session import YOU, GameSession
 from .lineup import find_checkpoints
 
 STATIC = Path(__file__).parent / "static"
@@ -93,7 +93,7 @@ def pause(session):
         return None
     if session.cards_up:
         return 2 * PACE  # all in and called: time to watch the board
-    if session.folded(session.human_seat):
+    if session.folded(YOU):
         return PACE / 3
     return PACE
 

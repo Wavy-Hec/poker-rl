@@ -16,11 +16,10 @@ from poker_rl.constants import (
 from .hand_names import kicker, name_hand
 
 STREETS = {0: "preflop", 3: "flop", 4: "turn", 5: "river"}
+YOU = 0  # the person's seat
 
 
 class GameSession:
-    human_seat = 0
-
     def __init__(self, bots=None, num_players=6, seed=None):
         self.num_players = num_players
         self.rng = np.random.default_rng(seed)
@@ -29,8 +28,7 @@ class GameSession:
 
         # Bots sit in the order given, and the last one takes every seat that is left.
         bots = bots or [RandomAgent(self.rng)]
-        others = [seat for seat in range(num_players) if seat != self.human_seat]
-        self.bots = {seat: bots[min(i, len(bots) - 1)] for i, seat in enumerate(others)}
+        self.bots = {seat: bots[min(seat, len(bots)) - 1] for seat in range(1, num_players)}
 
         self.button = int(self.rng.integers(num_players))
         self.decision = 0  # counts what the person was asked, so a late click cannot answer twice
@@ -71,7 +69,7 @@ class GameSession:
             return "deal"
         if self.env.is_over():
             return "settle"
-        return "you" if self.env.get_player_id() == self.human_seat else "bot"
+        return "you" if self.env.get_player_id() == YOU else "bot"
 
     def advance(self):
         """Do the next thing that does not need the person."""
@@ -87,7 +85,7 @@ class GameSession:
         """The person's decision. Out of turn or illegal, it is ignored."""
         if self.waiting_for == "you" and action in self._legal_actions():
             self.decision += 1
-            self._play(self.human_seat, action)
+            self._play(YOU, action)
 
     def _deal_street(self):
         self.board_shown = max(3, self.board_shown + 1)
@@ -104,7 +102,7 @@ class GameSession:
 
     def _play(self, seat, action, chances=None):
         someone_bet = max(self._bets()) > 0
-        to_call = max(self._bets()) - self._bets()[seat]
+        to_call = self._to_call(seat)
         before = self._paid()[seat]
         self.env.step(action)
         paid = self._paid()[seat] - before
@@ -146,7 +144,7 @@ class GameSession:
             self.said[seat] = name_hand(cards).split(",")[0].split(" to the")[0].removeprefix("a ")
         for seat in winners:
             self.said[seat] = f"won {won[seat]}"
-        self.bankroll += net[self.human_seat]
+        self.bankroll += net[YOU]
         self.result = {
             "winners": winners,
             "won": won,
@@ -157,10 +155,7 @@ class GameSession:
     # Putting it into words
 
     def name(self, seat):
-        """The person, or the number of the seat counted clockwise from the person."""
-        if seat == self.human_seat:
-            return "You"
-        return f"Seat {(seat - self.human_seat) % self.num_players}"
+        return "You" if seat == YOU else f"Seat {seat}"
 
     def _describe(self, seat, action, paid, someone_bet):
         if action == FOLD:
@@ -188,7 +183,7 @@ class GameSession:
         else:
             each = f", {won[first]} each" if len({won[seat] for seat in winners}) == 1 else ""
             text = f"{names} split a pot of {sum(won)} with {name_hand(hands[first])}{each}."
-        gain = net[self.human_seat]
+        gain = net[YOU]
         if gain:
             text += f" You gained {gain}." if gain > 0 else f" You lost {-gain}."
         return text
@@ -217,13 +212,13 @@ class GameSession:
             "pot": pot,
             "collected": pot - sum(bets),
             "decision": self.decision,
-            "to_call": self._to_call() if self.waiting_for == "you" else 0,
+            "to_call": self._to_call(YOU) if self.waiting_for == "you" else 0,
             "button": self.button,
-            "you": self.human_seat,
+            "you": YOU,
             "seats": [
                 {
                     "name": self.name(seat),
-                    "trained": None if seat == self.human_seat else self.bots[seat].name,
+                    "trained": None if seat == YOU else self.bots[seat].name,
                     "stack": self._stack(seat),
                     "bet": bets[seat],
                     "folded": self.folded(seat),
@@ -244,10 +239,10 @@ class GameSession:
         if self.waiting_for != "you":
             return []
         legal = self._legal_actions()
-        stack = self._stack(self.human_seat)
-        bet = self._bets()[self.human_seat]
+        stack = self._stack(YOU)
+        bet = self._bets()[YOU]
         pot = sum(self._paid())
-        to_call = self._to_call()
+        to_call = self._to_call(YOU)
 
         if not to_call:
             choices = [_choice(CHECK_CALL, "Check", "", 0, "Check")]
@@ -286,7 +281,7 @@ class GameSession:
     def _can_see(self, seat):
         """Your own cards, those of players who are all in and called, and all of them afterwards."""
         shown = self.cards_up and not self.folded(seat)
-        return seat == self.human_seat or shown or self.result is not None
+        return seat == YOU or shown or self.result is not None
 
     def folded(self, seat):
         return self.game.players[seat].status == PlayerStatus.FOLDED
@@ -311,9 +306,10 @@ class GameSession:
         """Chips each seat has put in on this street."""
         return [paid - before for paid, before in zip(self._paid(), self.paid_before)]
 
-    def _to_call(self):
+    def _to_call(self, seat):
+        """What a call costs this seat. All stacks start equal, so it is never more than it has."""
         bets = self._bets()
-        return min(max(bets) - bets[self.human_seat], self._stack(self.human_seat))
+        return max(bets) - bets[seat]
 
     def _legal_actions(self):
         return [action.value for action in self.game.get_legal_actions()]

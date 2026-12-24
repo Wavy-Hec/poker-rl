@@ -42,14 +42,20 @@ function next() {
   remember();
   tell(game.view());
   clearTimeout(timer);
-  if (["you", null].includes(game.waitingFor)) return;
-  let pause = PACE;
-  if (game.folded[0]) pause = PACE / 3;
-  if (game.cardsUp) pause = 2 * PACE; // time to watch the board
+  const wait = pause();
+  if (wait === null) return;
   timer = setTimeout(() => {
     game.advance();
     next();
-  }, pause);
+  }, wait);
+}
+
+// Milliseconds until the table moves on by itself, or null if it waits for you
+function pause() {
+  if (["you", null].includes(game.waitingFor)) return null;
+  if (game.cardsUp) return 2 * PACE; // all in and called: time to watch the board
+  if (game.folded[0]) return PACE / 3;
+  return PACE;
 }
 
 // A refresh of the page finds its hand again, unless the browser forbids the page to store

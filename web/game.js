@@ -4,7 +4,8 @@
 
 import { best, compare, kicker, nameHand } from "./hands.js";
 
-const [FOLD, CALL, SMALL, BIG, ALL_IN] = [0, 1, 2, 3, 4]; // a call of nothing is a check
+// The moves, under their names from poker_rl/constants.py. A call of nothing is a check.
+const [FOLD, CHECK_CALL, RAISE_HALF_POT, RAISE_POT, ALL_IN] = [0, 1, 2, 3, 4];
 const STREETS = { 0: "preflop", 3: "flop", 4: "turn", 5: "river" };
 const YOU = 0;
 const STACK = 100;
@@ -34,7 +35,7 @@ export class Game {
     this.decision += 1;
     this.result = null;
     this.button = (this.button + 1) % this.players;
-    this.cards = each().map((_, seat) => [deck[seat], deck[seat + this.players]]);
+    this.cards = Array.from({ length: this.players }, (_, seat) => [deck[seat], deck[seat + this.players]]);
     this.toCome = deck.slice(2 * this.players, 2 * this.players + 5); // the board, before it is dealt
     this.board = [];
     this.cardsUp = false;
@@ -93,21 +94,21 @@ export class Game {
   pick(chances) {
     let ticket = Math.random();
     const move = chances.findIndex((chance) => (ticket -= chance) < 0);
-    return move < 0 ? CALL : move; // rounding can leave a last crumb of the ticket
+    return move < 0 ? CHECK_CALL : move; // rounding can leave a last crumb of the ticket
   }
 
   play(seat, action, chances) {
-    const highest = Math.max(...this.bets()), toCall = highest - this.bets()[seat];
+    const someoneBet = Math.max(...this.bets()) > 0, toCall = this.toCall(seat);
     const pot = sum(this.paid), stack = this.stack(seat);
     const chips = [0, toCall, Math.floor(pot / 2), pot, stack][action];
     this.paid[seat] += chips;
     this.folded[seat] = action === FOLD;
     this.toSpeak.shift();
-    if (action > CALL) { // after a raise everyone else has a say again
+    if (action > CHECK_CALL) { // after a raise everyone else has a say again
       this.toSpeak = this.after(seat).filter((other) => other !== seat && this.canAct(other));
     }
 
-    this.said[seat] = this.describe(seat, action, chips, highest > 0);
+    this.said[seat] = this.describe(seat, action, chips, someoneBet);
     const entry = { street: this.street(), seat, said: this.said[seat], action, to_call: toCall };
     if (chances) entry.chances = chances.map((chance) => Number(chance.toFixed(3)));
     this.log.push(entry);
@@ -157,9 +158,9 @@ export class Game {
 
   describe(seat, action, chips, someoneBet) {
     if (action === FOLD) return "folded";
-    if (action === CALL && !chips) return "checked";
+    if (action === CHECK_CALL && !chips) return "checked";
     const allIn = this.stack(seat) === 0;
-    if (action === CALL) return `called ${chips}${allIn ? ", all in" : ""}`;
+    if (action === CHECK_CALL) return `called ${chips}${allIn ? ", all in" : ""}`;
     if (allIn) return "went all in";
     return `${someoneBet ? "raised to" : "bet"} ${this.bets()[seat]}`;
   }
@@ -208,7 +209,7 @@ export class Game {
       pot,
       collected: pot - sum(bets),
       decision: this.decision,
-      to_call: this.waitingFor === "you" ? Math.max(...bets) - bets[YOU] : 0,
+      to_call: this.waitingFor === "you" ? this.toCall(YOU) : 0,
       button: this.button,
       you: YOU,
       seats: this.paid.map((_, seat) => ({
@@ -233,7 +234,7 @@ export class Game {
   choices() {
     if (this.waitingFor !== "you") return [];
     const legal = this.legal(YOU), stack = this.stack(YOU), pot = sum(this.paid);
-    const bet = this.bets()[YOU], highest = Math.max(...this.bets()), toCall = highest - bet;
+    const bet = this.bets()[YOU], someoneBet = Math.max(...this.bets()) > 0, toCall = this.toCall(YOU);
     const choices = [];
     const add = (id, verb, amount, chips, label) =>
       choices.push({ id, verb, amount: String(amount), chips, label });
@@ -241,17 +242,17 @@ export class Game {
     if (toCall) {
       const allIn = toCall === stack ? ", all in" : "";
       add(FOLD, "Fold", "", 0, "Fold");
-      add(CALL, `Call${allIn}`, toCall, toCall, `Call ${toCall}${allIn}`);
+      add(CHECK_CALL, `Call${allIn}`, toCall, toCall, `Call ${toCall}${allIn}`);
     } else {
-      add(CALL, "Check", "", 0, "Check");
+      add(CHECK_CALL, "Check", "", 0, "Check");
     }
-    const sizes = [[SMALL, "Small", Math.floor(pot / 2)], [BIG, "Big", pot]]
+    const sizes = [[RAISE_HALF_POT, "Small", Math.floor(pot / 2)], [RAISE_POT, "Big", pot]]
       .filter(([id, , chips]) => legal[id] && chips < stack);
     for (const [id, size, chips] of sizes) {
-      const word = highest ? "raise" : "bet";
+      const word = someoneBet ? "raise" : "bet";
       // A single raise is neither small nor big.
       const verb = sizes.length === 2 ? `${size} ${word}` : word[0].toUpperCase() + word.slice(1);
-      if (highest) add(id, verb, `to ${bet + chips}`, chips, `${verb} to ${bet + chips}`);
+      if (someoneBet) add(id, verb, `to ${bet + chips}`, chips, `${verb} to ${bet + chips}`);
       else add(id, verb, chips, chips, `${verb} of ${chips}`);
     }
     if (legal[ALL_IN]) add(ALL_IN, "All in", bet + stack, stack, `All in, ${bet + stack}`);
@@ -261,8 +262,7 @@ export class Game {
   // ---- The rules, as RLCard has them
 
   legal(seat) {
-    const stack = this.stack(seat), pot = sum(this.paid);
-    const toCall = Math.max(...this.bets()) - this.bets()[seat];
+    const stack = this.stack(seat), pot = sum(this.paid), toCall = this.toCall(seat);
     const canRaise = toCall < stack;
     const half = Math.floor(pot / 2);
     return [true, true, canRaise && half <= stack && half > toCall, canRaise && pot <= stack, canRaise];
@@ -297,7 +297,7 @@ export class Game {
   }
 
   stillIn() {
-    return this.after(this.players - 1).filter((seat) => !this.folded[seat]);
+    return [...this.folded.keys()].filter((seat) => !this.folded[seat]);
   }
 
   stack(seat) {
@@ -307,6 +307,12 @@ export class Game {
   // Chips everyone has put in on this street
   bets() {
     return this.paid.map((chips, seat) => chips - this.paidBefore[seat]);
+  }
+
+  // What a call costs this seat. All stacks start equal, so it is never more than it has.
+  toCall(seat) {
+    const bets = this.bets();
+    return Math.max(...bets) - bets[seat];
   }
 }
 

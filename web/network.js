@@ -17,7 +17,7 @@ export async function loadBots() {
 // The chance the network gives each move. Every layer multiplies what comes in by its weights and
 // adds a bias. The hidden layers squash the result with tanh, and the last one gives each move a
 // score, which becomes a chance. Moves that aren't legal get none.
-export function think(numbers, layers, input, legal) {
+function think(numbers, layers, input, legal) {
   let read = 0;
   const next = (count) => {
     read += count;
