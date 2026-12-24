@@ -12,6 +12,7 @@ from gymnasium import spaces
 import rlcard
 
 from ..constants import BIG_BLIND, ENV_ID, INIT_CHIPS, NUM_ACTIONS, OBS_DIM
+from .observation import observe
 
 
 class NLHESelfPlayEnv(gym.Env):
@@ -38,7 +39,7 @@ class NLHESelfPlayEnv(gym.Env):
         while not self._env.is_over():
             pid = self._env.get_player_id()
             state = self._env.get_state(pid)
-            obs = np.asarray(state["obs"], dtype=np.float32)
+            obs = observe(state)
             mask = np.array([action in state["legal_actions"] for action in range(NUM_ACTIONS)])
             if pid == self.hero_id:
                 self._current_mask = mask

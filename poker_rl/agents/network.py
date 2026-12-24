@@ -4,9 +4,9 @@ import torch
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from torch import nn
 
-from ..constants import INIT_CHIPS, OBS_DIM
+from ..constants import INIT_CHIPS
 
-NUM_CARDS = 52  # the input is a flag for each card and then two chip numbers
+CHIPS = slice(52, 54)  # where the two chip numbers are in the input, after a flag for each card
 
 
 class SmallChips(BaseFeaturesExtractor):
@@ -17,9 +17,9 @@ class SmallChips(BaseFeaturesExtractor):
     """
 
     def __init__(self, observation_space):
-        super().__init__(observation_space, features_dim=OBS_DIM)
-        scale = torch.ones(OBS_DIM)
-        scale[NUM_CARDS:] = 1 / INIT_CHIPS
+        super().__init__(observation_space, features_dim=observation_space.shape[0])
+        scale = torch.ones(observation_space.shape[0])
+        scale[CHIPS] = 1 / INIT_CHIPS
         self.register_buffer("scale", scale)
 
     def forward(self, obs):

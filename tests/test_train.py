@@ -62,7 +62,7 @@ def test_the_learner_plays_against_older_copies_of_itself(tmp_path, built):
     train(tiny(tmp_path))
     [(learner, opponents, _)] = built
     assert opponents.num_snapshots == 4  # one every 128 of 512 steps
-    hand = np.append(np.eye(52)[[0, 13]].sum(axis=0), [2, 100])  # two aces against an all-in
+    hand = np.append(np.eye(52)[[0, 13]].sum(axis=0), [2, 100, 0.25])  # two aces against an all-in
     mask = np.ones(5, bool)
     seated = [opponents.sample() for _ in range(300)]
     copies = {tuple(agent.probabilities(hand, mask)) for agent in seated if isinstance(agent, PolicyAgent)}
@@ -124,7 +124,7 @@ def test_the_exploiter_learns_against_nobody_but_the_bot(tmp_path, bot_that_fold
     [(learner, opponents, _)] = built
     assert learner.num_timesteps >= 512
     for agent in [opponents.sample() for _ in range(100)]:
-        assert agent.probabilities(np.zeros(54), np.ones(5, bool))[FOLD] > 0.99
+        assert agent.probabilities(np.zeros(55), np.ones(5, bool))[FOLD] > 0.99
     # Whoever doesn't fold takes the blinds of two players who always do: 1.5, 1 and 0.5 big blinds.
     assert 200 < won <= 1000
 

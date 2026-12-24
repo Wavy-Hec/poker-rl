@@ -32,7 +32,8 @@ class PolicyAgent:
 
     def probabilities(self, obs, mask):
         """The chance the network gives each of the five actions. Illegal ones get zero."""
-        values = np.asarray(obs, dtype=np.float32)
+        inputs = self.layers[0][0].shape[1]  # the first bots were trained without the last number
+        values = np.asarray(obs, dtype=np.float32)[:inputs]
         for weights, biases in self.layers[:-1]:
             values = np.tanh(weights @ values + biases)
         weights, biases = self.layers[-1]

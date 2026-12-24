@@ -7,9 +7,9 @@ ENV_ID = "no-limit-holdem"
 FOLD, CHECK_CALL, RAISE_HALF_POT, RAISE_POT, ALL_IN = range(5)
 NUM_ACTIONS = 5
 
-# 52 card flags (a player's own cards and the board share them), chips the player has put
-# in, and the most any player has put in.
-OBS_DIM = 54
+# What a network is told: 52 card flags (a player's own cards and the board share them), chips the
+# player has put in, the most any player has put in, and what the player's own cards make.
+OBS_DIM = 55
 
 INIT_CHIPS = 100
 BIG_BLIND = 2  # the small blind is 1

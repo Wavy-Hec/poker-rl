@@ -15,7 +15,6 @@ FOLDER = ROOT / "web" / "bots"
 sys.path.insert(0, str(ROOT))
 
 from poker_rl.agents import PolicyAgent  # noqa: E402
-from poker_rl.constants import OBS_DIM  # noqa: E402
 from server.lineup import find_checkpoints  # noqa: E402
 
 
@@ -24,7 +23,7 @@ def numbers_of(agent):
 
     Two bytes for each are enough and halve the download. No chance changes by more than 0.001.
     """
-    sizes = [OBS_DIM] + [len(biases) for _, biases in agent.layers]
+    sizes = [agent.layers[0][0].shape[1]] + [len(biases) for _, biases in agent.layers]
     return sizes, np.concatenate([part.ravel() for layer in agent.layers for part in layer]).astype("<f2")
 
 
