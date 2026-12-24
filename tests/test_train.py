@@ -6,6 +6,7 @@ import torch
 from sb3_contrib import MaskablePPO
 
 from poker_rl.agents import PolicyAgent, RandomAgent
+from poker_rl.agents.network import SmallChips
 from poker_rl.constants import FOLD
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.eval.evaluate import evaluate, win_rate
@@ -45,6 +46,12 @@ def test_the_learner_plays_against_older_copies_of_itself(tmp_path, built):
     copies = {tuple(agent.probabilities(hand, mask)) for agent in seated if isinstance(agent, PolicyAgent)}
     assert len(copies) == 4  # all of them different, because it learned in between
     assert any(isinstance(agent, RandomAgent) for agent in seated)
+
+
+def test_a_new_bot_sees_small_chips(tmp_path):
+    train(tiny(tmp_path))
+    policy = MaskablePPO.load(tmp_path / "tiny_final.zip", device="cpu").policy
+    assert isinstance(policy.features_extractor, SmallChips)
 
 
 @pytest.fixture

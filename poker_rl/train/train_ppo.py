@@ -14,6 +14,7 @@ from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
+from ..agents.network import SmallChips
 from ..env import NLHESelfPlayEnv, OpponentPool
 from .callbacks import BaselineEvalCallback, EntropyAnnealCallback, SnapshotCallback
 from .config import TrainConfig, smoke
@@ -41,8 +42,8 @@ def build_model(cfg: TrainConfig):
     )
     venv = DummyVecEnv([_make_env_fn(pool, cfg, i) for i in range(cfg.n_envs)])
     # One hand can win hundreds of big blinds, far too wide a range for the value network to
-    # fit. Scale the rewards to about one. The observations stay raw, because the web table
-    # feeds the network raw observations too.
+    # fit. Scale the rewards to about one. The observations stay as they are, because the web
+    # table doesn't scale them either. The network divides the chips itself, see SmallChips.
     venv = VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=cfg.gamma, clip_reward=10.0)
 
     # An empty pool means random opponents. SB3 insists that this environment is wrapped like
@@ -64,7 +65,7 @@ def build_model(cfg: TrainConfig):
         ent_coef=cfg.ent_coef,
         vf_coef=cfg.vf_coef,
         max_grad_norm=cfg.max_grad_norm,
-        policy_kwargs={"net_arch": cfg.net_arch},
+        policy_kwargs={"net_arch": cfg.net_arch, "features_extractor_class": SmallChips},
         tensorboard_log=cfg.tensorboard_log,
         seed=cfg.seed,
         device=cfg.device,

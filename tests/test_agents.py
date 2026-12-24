@@ -6,6 +6,7 @@ import torch
 from sb3_contrib import MaskablePPO
 
 from poker_rl.agents import PolicyAgent, RandomAgent
+from poker_rl.agents.network import SmallChips
 from poker_rl.agents.policy_agent import training_age
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from server.game_session import GameSession
@@ -48,7 +49,7 @@ def test_policy_chances_match_how_often_it_really_acts(model):
     assert agent.probabilities(obs, mask) == pytest.approx(acts, abs=0.03)
 
 
-@pytest.mark.parametrize("network", [{}, {"net_arch": [32, 16]}])
+@pytest.mark.parametrize("network", [{}, {"net_arch": [32, 16], "features_extractor_class": SmallChips}])
 def test_the_agent_plays_like_the_network_in_pytorch(network):
     policy = new_model(**network).policy
     agent, rng = PolicyAgent(policy), np.random.default_rng(0)
@@ -79,6 +80,12 @@ def test_a_deterministic_agent_always_makes_the_likeliest_move(model):
 def test_a_network_of_another_kind_is_refused():
     with pytest.raises(ValueError, match="tanh"):
         PolicyAgent(new_model(activation_fn=torch.nn.ReLU).policy)
+
+
+def test_small_chips_divides_the_chips_and_leaves_the_cards_alone():
+    policy = new_model(features_extractor_class=SmallChips).policy
+    seen = policy.features_extractor(torch.tensor([[1.0] * 52 + [30.0, 100.0]]))
+    assert seen[0].tolist() == pytest.approx([1.0] * 52 + [0.3, 1.0])
 
 
 def test_loaded_agent_is_named_after_its_training_steps(model, tmp_path):

@@ -15,6 +15,7 @@ import pytest
 from sb3_contrib import MaskablePPO
 
 from poker_rl.agents import PolicyAgent
+from poker_rl.agents.network import SmallChips
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from server.game_session import GameSession
 
@@ -99,8 +100,8 @@ def exported(tmp_path, monkeypatch):
     (tmp_path / "old.bin").write_bytes(b"from an earlier export")
     env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=6, seed=0)
     paths = []
-    for seed, hidden in (1, [16, 8]), (2, [8]):
-        model = MaskablePPO("MlpPolicy", env, seed=seed, device="cpu", policy_kwargs={"net_arch": hidden})
+    for seed, network in (1, {"net_arch": [16, 8]}), (2, {"net_arch": [8], "features_extractor_class": SmallChips}):
+        model = MaskablePPO("MlpPolicy", env, seed=seed, device="cpu", policy_kwargs=network)
         model.num_timesteps = 3_000_000 + seed
         paths.append(tmp_path / f"{seed}.zip")
         model.save(paths[-1])

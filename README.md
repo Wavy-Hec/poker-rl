@@ -74,7 +74,7 @@ python -m poker_rl.train.train_ppo            # full 6-max run, 12 million steps
 tensorboard --logdir models/tb
 ```
 
-The released bots come from an earlier and smaller run, with 3 million steps and two layers of 256 units. `poker_rl/train/config.py` now has 12 million steps and two layers of 512.
+The released bots come from an earlier and smaller run, with 3 million steps and two layers of 256 units. `poker_rl/train/config.py` now has 12 million steps and two layers of 512. Since then the network also divides the two chip numbers it sees by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took much longer to learn what those are worth.
 
 In TensorBoard, `eval/mean_reward` is the win rate against random players in big blinds, and `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
