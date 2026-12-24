@@ -90,7 +90,7 @@ body {
 
 #message, #story { left: var(--board); }
 #message { bottom: calc(50% + 4.7rem); width: 37rem; font-size: 1.6rem; font-weight: 800; line-height: 1.15; text-wrap: balance; }
-#story { top: calc(50% + 4.7rem); width: 31rem; font-size: 1.0625rem; line-height: 1.3; text-wrap: balance; }
+#story { top: calc(50% + 4.7rem); width: 32rem; font-size: 1.0625rem; line-height: 1.3; text-wrap: balance; }
 #story a { display: none; color: inherit; }
 
 /* The name of the game and the rules of the house, at the right end of the table */
@@ -235,7 +235,7 @@ body {
   text-decoration-thickness: .09em;
   text-underline-offset: .14em;
 }
-.plaque.fold, .plaque.big, .plaque.all-in, .plaque.small b { color: var(--stock); }
+.plaque.fold, .plaque.big, .plaque.all-in { color: var(--stock); }
 @media (hover: none) { .verb::first-letter { text-decoration-line: none; } }
 .plaque:hover { transform: translateY(-.1rem); }
 .plaque:active { transform: translateY(.18rem); box-shadow: 0 .04rem 0 var(--edge), .06rem .12rem 0 var(--shade); }
@@ -246,7 +246,7 @@ body {
 /* The five moves, on the plaques, in the bars and in the key */
 .fold { background: var(--fold); --edge: #264c6d; }
 .call { background: var(--stock); --edge: #c3bfb2; }
-.small { background: linear-gradient(var(--stock) 50%, var(--red) 50%); --edge: #86121d; }
+.small { background: #ee9a95; --edge: #a9524f; }
 .big { background: var(--red); --edge: #86121d; }
 .all-in { background: var(--ink); --edge: #000; }
 
@@ -331,6 +331,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 #history li p { display: none; } /* only on a phone, see there */
 .bar { display: flex; gap: .12rem; height: .62rem; margin-bottom: .24rem; }
 .bar i { position: relative; flex-basis: 0; min-width: .12rem; }
+i.small { box-shadow: inset 0 0 0 .08rem var(--red); } /* or it would be as light as the cloth */
 .made::after { /* the arrow */
   content: "";
   position: absolute;
