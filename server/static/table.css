@@ -374,16 +374,16 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #pot b { font-size: 2.6rem; }
   #message { top: 1.7rem; bottom: auto; width: auto; font-size: 1.1rem; text-align: center; }
   #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
-  #story a { display: inline-block; margin-top: .35rem; padding: .3rem; }
+  #story a { display: inline-block; padding: .55rem 1rem; }
   #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: 1rem 0; font-size: .8125rem; } /* below the first screen */
   #print b { display: none; }
   #print p + p { margin-top: 0; }
 
-  #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: .8125rem; text-align: center; }
+  #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: max(.8125rem, 12px); text-align: center; }
   #count { grid-area: count; }
   #count:empty { display: none; }
-  #count .plain { display: inline; }
-  #hint { grid-area: hint; }
+  #count .plain { display: inline; padding: .7rem .5rem; }
+  #hint { grid-area: hint; scroll-margin-top: 5rem; } /* below the button for the next hand */
 
   .seat.place-1, .seat.place-2, .seat.place-3, .seat.place-4, .seat.place-5 {
     grid-template: "stack" 5.6rem "name" 1.35rem "trained" .95rem "said" 1.9rem "amount" 1.3rem "hand" 2.8rem / 1fr;
@@ -395,8 +395,8 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .seat:not(.place-0) .stack { align-self: end; }
   .seat:not(.place-0) .hand { align-self: end; gap: .15rem; margin: 0; }
   .name { font-size: 1.0625rem; }
-  .trained { font-size: .8125rem; line-height: 1; }
-  .seat:not(.place-0) .said { font-size: .74rem; line-height: 1.1; white-space: normal; }
+  .trained { font-size: max(.8125rem, 11.5px); line-height: 1; }
+  .seat:not(.place-0) .said { font-size: max(.75rem, 11px); line-height: 1.1; white-space: normal; }
   .amount { font-size: 1.25rem; }
   .hand > .card { width: 1.85rem; }
   .hand > .face-down:last-child { margin-left: -.5rem; }
@@ -422,7 +422,8 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .puck b { display: none; }
   .puck i { display: block; font-size: 1.1rem; font-style: normal; }
 
-  #moves { gap: .35rem; padding-top: .5rem; }
+  /* They may leave their row downwards, so the next hand stays in reach while you read the history. */
+  #moves { grid-area: moves / moves / -1 / moves; align-self: start; top: 0; gap: .35rem; margin-top: .5rem; padding: 0 0 .7rem; }
   .plaque { flex: 1; min-width: 0; height: 4rem; padding: .3rem .1rem; font-size: .9375rem; }
   .plaque b { font-size: 1.375rem; }
   .size { display: none; }

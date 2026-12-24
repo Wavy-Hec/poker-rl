@@ -144,6 +144,18 @@ def is_in_sight(page, sentence):
     return any(box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"] for box in boxes)
 
 
+def test_the_next_hand_stays_in_reach_while_you_read_the_history(page):
+    if page.viewport_size["width"] > 960:
+        pytest.skip("Only a phone has the history below the table.")
+    play_until(page, "Next hand")
+    page.set_viewport_size({"width": 375, "height": 300})  # so low that even a short history has to scroll
+    page.click("text=See every move")
+    button, hint = page.locator("#moves button").bounding_box(), page.locator("#hint").bounding_box()
+    assert 0 <= button["y"] and button["y"] + button["height"] <= hint["y"]
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    assert page.locator("#moves button").bounding_box()["y"] >= 0
+
+
 def test_a_refresh_finds_the_same_hand_with_both_buttons_beside_each_other(page):
     # Play until you are the dealer and have to act, because then both lie in front of you.
     my_turn_as_dealer = """() => {
