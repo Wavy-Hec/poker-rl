@@ -257,14 +257,16 @@ class GameSession:
                 _choice(FOLD, "Fold", "", 0, "Fold"),
                 _choice(CHECK_CALL, f"Call{all_in}", f"{to_call}", to_call, f"Call {to_call}{all_in}"),
             ]
-        for action, size, chips in ((RAISE_HALF_POT, "Small", pot // 2), (RAISE_POT, "Big", pot)):
-            if action not in legal or chips >= stack:
-                continue
+        sizes = [(RAISE_HALF_POT, "Small ", pot // 2), (RAISE_POT, "Big ", pot)]
+        sizes = [(action, size, chips) for action, size, chips in sizes if action in legal and chips < stack]
+        for action, size, chips in sizes:
+            size = size if len(sizes) == 2 else ""  # a single raise is neither small nor big
             if max(self._bets()):
-                verb, amount = f"{size} raise", f"to {bet + chips}"
+                verb, amount = f"{size}raise".capitalize(), f"to {bet + chips}"
                 choices.append(_choice(action, verb, amount, chips, f"{verb} {amount}"))
             else:
-                choices.append(_choice(action, f"{size} bet", f"{chips}", chips, f"{size} bet of {chips}"))
+                verb = f"{size}bet".capitalize()
+                choices.append(_choice(action, verb, f"{chips}", chips, f"{verb} of {chips}"))
         if ALL_IN in legal:
             total = bet + stack
             choices.append(_choice(ALL_IN, "All in", f"{total}", stack, f"All in, {total}"))

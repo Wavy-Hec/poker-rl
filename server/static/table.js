@@ -11,8 +11,8 @@ import { comeFrom, sendTo, turnOver } from "./motion.js";
 const MOVES = [
   { look: "fold", name: "fold" },
   { look: "call", name: "check/call" },
-  { look: "small", name: "small raise" },
-  { look: "big", name: "big raise" },
+  { look: "small", name: "small" },
+  { look: "big", name: "big" },
   { look: "all-in", name: "all in" },
 ];
 const STREETS = { preflop: "before the flop", flop: "on the flop", turn: "on the turn", river: "on the river" };
@@ -102,7 +102,7 @@ function handOf(seat, you) {
 const OFFLINE = "Lost the connection to the table. Trying to get back to it.";
 
 function drawMiddle(sameHand) {
-  const { board, pot, collected, result, standing, seats } = state;
+  const { board, pot, collected, result, standing } = state;
   const dealt = $("#board").querySelectorAll(".card").length;
   const places = Array.from({ length: 5 }, (_, i) => (board[i] ? card(board[i]) : `<span class="empty"></span>`));
   if (show($("#board"), places.join("")) && sameHand) {
@@ -114,10 +114,15 @@ function drawMiddle(sameHand) {
   drawHistory();
 
   show($("#count"), standing && standing + (result ? ` <button class="plain" data-cmd="start_over">Start over</button>` : ""));
-  const untrained = seats.some((seat) => seat.trained === "random");
-  show($("#hint"), result ? "The bars show how often a bot makes each move there, the arrow what it did. Point at a line for the numbers."
-    : untrained ? "No trained model was found, so the bots play at random."
-    : "Steps are training time. More isn’t always better.");
+  show($("#hint"), hint());
+}
+
+function hint() {
+  if (state.result) {
+    return "The bars show how often a bot makes each move there, the arrow what it did. Point at a line for the numbers.";
+  }
+  const untrained = state.seats.some((seat) => seat.trained === "random");
+  return untrained ? "No trained model was found, so the bots play at random." : "A step is one decision in training.";
 }
 
 // Bets go into the pot when the next street is dealt, and all of it to the winner at the end.
@@ -146,26 +151,25 @@ function drawHistory() {
   if (changed) fitHistory();
 }
 
-// Up to three bots that do the same one after the other, and do it equally often, share a line.
+// Up to three bots share a line if they do the same one after the other with the same chances.
 function linesOf(log) {
   const lines = [];
   for (const { seat, said, street, action, to_call, chances } of log) {
-    const often = chances && percent(chances[action]);
     const last = lines.at(-1);
-    const same = often && last?.often === often && last.said === said && last.street === street;
-    if (same && last.seats.length < 3) last.seats.push(seat);
-    else lines.push({ seats: [seat], said, street, action, to_call, chances, often });
+    const same = chances && last?.chances && `${last.chances.map(percent)}` === `${chances.map(percent)}`;
+    if (same && last.said === said && last.street === street && last.seats.length < 3) last.seats.push(seat);
+    else lines.push({ seats: [seat], said, street, action, to_call, chances });
   }
   return lines;
 }
 
-function row({ seats, said, street, action, chances, often }, n) {
+function row({ seats, said, street, action, chances }, n) {
   const bar = chances?.map((share, m) => (share >= 0.01 || m === action)
     && `<i class="${MOVES[m].look} ${m === action ? "made" : ""}" style="flex-grow: ${share}"></i>`);
   const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
   return `<li data-line="${n}">
     <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
-    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${often}</b>` : ""}</li>`;
+    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>` : ""}</li>`;
 }
 
 // "Seat 2", or "Seats 2, 3 and 4"
@@ -174,10 +178,10 @@ function who(seats) {
   return names.length > 1 ? `Seats ${listed(names.map((name) => name.replace("Seat ", "")))}` : names[0];
 }
 
-// "Seat 5 folded before the flop. In that spot it folds 6% of the time, calls 52% and goes all in 42%."
+// "Seat 5 folded before the flop. In that spot it folds 6% of the time, calls 52% and raises big 42%."
 function explain({ seats, said, street, to_call, chances }) {
-  const size = to_call || street === "preflop" ? "raise" : "bet";
-  const verbs = ["folds", to_call ? "calls" : "checks", `makes a small ${size}`, `makes a big ${size}`, "goes all in"];
+  const bets = to_call || street === "preflop" ? "raises" : "bets";
+  const verbs = ["folds", to_call ? "calls" : "checks", `${bets} small`, `${bets} big`, "goes all in"];
   const habits = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
   habits[0] += " of the time";
   return `${who(seats)} ${said} ${STREETS[street]}. In that spot ${seats.length > 1 ? "each" : "it"} ${listed(habits)}.`;
@@ -188,8 +192,10 @@ function explain({ seats, said, street, to_call, chances }) {
 function tell(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
   const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
-  $("#story p").textContent = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
-  if (pointedAt) $(phone.matches ? "#hint" : "#story p").textContent = explain(pointedAt);
+  const surprise = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
+  const below = pointedAt && phone.matches, above = pointedAt && !phone.matches;
+  $("#story p").textContent = above ? explain(pointedAt) : surprise;
+  show($("#hint"), below ? explain(pointedAt) : hint());
   const marked = lines.indexOf(pointedAt ?? least);
   document.querySelectorAll("#history li").forEach((el, n) => el.classList.toggle("marked", n === marked));
 }
@@ -233,6 +239,7 @@ function placeButtons(animated) {
   const marked = result ? result.winners : seats.flatMap((seat, i) => (seat.turn ? [i] : []));
   if (marked.length === 1) actionAt = marked[0];
   show($("#action"), result ? "WON" : "TO<br>ACT");
+  $("#dealer").hidden = false; // before it is measured
 
   const aside = actionAt === button && marked.length < 2 ? $("#dealer").offsetWidth / 2 : 0;
   const dealer = inFrontOf(button);
@@ -247,7 +254,10 @@ function placeButtons(animated) {
 // ---- What you can do. The first letter on a button is also its key.
 
 function drawMoves() {
-  if (show($("#moves"), moves())) movesChanged = performance.now();
+  if (!show($("#moves"), moves())) return;
+  movesChanged = performance.now();
+  // In a short window your cards may be out of sight when you have to decide.
+  if (state.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
 }
 
 function moves() {

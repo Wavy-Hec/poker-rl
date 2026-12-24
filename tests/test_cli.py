@@ -18,7 +18,7 @@ def test_a_hand_can_be_played_by_typing_numbers(monkeypatch, capsys):
 
     def answer(prompt):
         asked.append(prompt)
-        return "2" if len(asked) % 2 == 0 else "nonsense"
+        return "2" if len(asked) % 2 == 0 else "²"  # a digit, but not a number
 
     monkeypatch.setattr("builtins.input", answer)
     session = GameSession(seed=4)

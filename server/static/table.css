@@ -9,7 +9,7 @@
 
 :root {
   --cloth: #7fadd0;
-  --print: #6a9ac0;  /* the name printed on it */
+  --print: #5a8ab0;  /* the name printed on it */
   --shade: #5c8db3;  /* the cloth right beside something that lies on it */
   --ink: #14191f;
   --faded: #1f3f58;  /* names of players who are out of the hand */
@@ -32,7 +32,11 @@
 }
 
 /* The table is one picture, so everything is measured in rem and rem follows the window. */
-html { font-size: clamp(12px, min(1.25vw, 1.98vh), 26px); scroll-behavior: smooth; }
+html {
+  font-size: clamp(12px, min(1.25vw, 1.98vh), 26px);
+  forced-color-adjust: none; /* the colours mean something, and all text has enough contrast */
+}
+@media (prefers-reduced-motion: no-preference) { html, #history ol { scroll-behavior: smooth; } }
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -123,7 +127,8 @@ body {
   align-items: end;
   justify-content: start;
 }
-.place-0 { grid-area: p0; } .place-1 { grid-area: p1; } .place-2 { grid-area: p2; }
+.place-0 { grid-area: p0; scroll-margin-bottom: 6.4rem; } /* the height of your options */
+ .place-1 { grid-area: p1; } .place-2 { grid-area: p2; }
 .place-3 { grid-area: p3; } .place-4 { grid-area: p4; } .place-5 { grid-area: p5; }
 .seat.place-4, .seat.place-5 {
   grid-template:
@@ -288,7 +293,6 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   padding: 0;
   overflow-y: auto;
   list-style: none;
-  scroll-behavior: smooth;
   scroll-snap-type: y mandatory;
   scrollbar-width: none;
 }
@@ -307,7 +311,6 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 #history b { font-weight: 700; text-align: right; }
 .bar { display: flex; gap: .12rem; height: .62rem; margin-bottom: .24rem; }
 .bar i { position: relative; flex-basis: 0; min-width: .12rem; }
-.bar i, .key i { forced-color-adjust: none; } /* the colours are the message, also in high contrast */
 .made::after { /* the arrow */
   content: "";
   position: absolute;
@@ -379,7 +382,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .hand > .card { width: 1.85rem; }
   .hand > .face-down:last-child { margin-left: -.5rem; }
 
-  .seat.place-0 { grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
+  .seat.place-0 { scroll-margin-bottom: 5.2rem; grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
   .place-0 .hand > .card { width: 5.1rem; }
   .place-0 .name { font-size: 1.375rem; }
   .place-0 .amount { font-size: 1.75rem; }

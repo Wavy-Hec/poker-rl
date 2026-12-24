@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import server.app
+from poker_rl.agents import RandomAgent
 
 FOLD, CALL = 0, 1
 
@@ -106,6 +107,14 @@ def test_refreshing_the_page_keeps_the_hand_and_the_bankroll(client):
         after = ws.receive_json()
     assert after == before
     assert after["hand"] == 2
+
+
+def test_a_stray_comma_in_the_list_of_models_does_no_harm(monkeypatch):
+    loaded = []
+    monkeypatch.setenv("POKER_MODEL", "a.zip, b.zip,")
+    monkeypatch.setattr(server.app.PolicyAgent, "load", lambda path: loaded.append(path) or RandomAgent())
+    server.app.load_bots()
+    assert loaded == ["a.zip", "b.zip"]
 
 
 def test_two_tabs_get_two_tables(client):

@@ -102,6 +102,14 @@ def test_buttons_say_what_each_choice_costs():
     ]
 
 
+def test_a_size_is_only_named_when_there_are_two():
+    # First in, half the pot would not be more than the call, so there is one raise.
+    session = table([Scripted(), Scripted()], button=0)
+    view = session.view()
+    assert labels(view) == ["Fold", "Call 2", "Raise to 3", "All in, 100"]
+    assert (view["choices"][2]["verb"], view["choices"][2]["amount"]) == ("Raise", "to 3")
+
+
 def test_a_call_that_takes_the_whole_stack_says_so():
     session = table([Scripted(ALL_IN), Scripted(FOLD)], button=0)
     session.act(CALL)

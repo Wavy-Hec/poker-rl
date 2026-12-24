@@ -43,7 +43,6 @@ export function slide(button, x, farSide, animated) {
   const from = parseFloat(getComputedStyle(button).offsetDistance); // even if it is still moving
   const target = along(x, farSide);
   button.style.offsetDistance = `${target}px`;
-  button.hidden = false;
   if (!animated || calm()) return;
   let way = target - from;
   if (way > length / 2) way -= length;

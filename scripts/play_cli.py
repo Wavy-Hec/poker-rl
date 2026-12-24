@@ -1,6 +1,6 @@
 """Play in the terminal.
 
-    python scripts/play_cli.py                         # the same line-up as the web table
+    python scripts/play_cli.py                         # the longest run found in models/
     python scripts/play_cli.py --model a.zip b.zip     # these checkpoints instead
 """
 
@@ -30,8 +30,9 @@ def ask(choices):
     menu = "   ".join(f"{number} {choice['label']}" for number, choice in enumerate(choices, 1))
     while True:
         answer = input(f"  {menu}\n  > ").strip()
-        if answer.isdigit() and 1 <= int(answer) <= len(choices):
-            return choices[int(answer) - 1]["id"]
+        for number, choice in enumerate(choices, 1):
+            if answer == str(number):
+                return choice["id"]
         print(f"  Type a number from 1 to {len(choices)}.")
 
 
