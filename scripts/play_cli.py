@@ -64,6 +64,7 @@ def main():
     args = parser.parse_args()
 
     paths = args.model or find_checkpoints(ROOT / "models", args.players - 1)
+    print("At the table:", ", ".join(map(str, paths)) or "random players, no model found")
     session = GameSession(bots=[PolicyAgent.load(p) for p in paths], num_players=args.players)
     try:
         for _ in range(args.hands):

@@ -10,8 +10,8 @@ def find_checkpoints(models, seats):
     """Return up to three checkpoints of the most trained run, youngest first: the last one and
     those closest to a third and a tenth of its training. If seats are short, the youngest stay away.
 
-    A run is a folder such as models/nlhe_6max together with models/nlhe_6max_final.zip. Of two
-    equally long runs the newer one is taken.
+    A run is a folder in `models`. The released one is models/nlhe_6max together with
+    models/nlhe_6max_final.zip. Of two equally long runs the newer one is taken.
     """
     runs = {}
     for path in models.rglob("*.zip"):

@@ -1,6 +1,7 @@
 """Training in miniature: what is saved, when, and that the result can play."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import numpy as np
@@ -16,7 +17,7 @@ from poker_rl.eval.evaluate import evaluate, win_rate
 from poker_rl.eval.exploit import exploit, verdict
 from poker_rl.train.callbacks import SaveVersionsCallback
 from poker_rl.train.config import TrainConfig
-from poker_rl.train.train_ppo import build_model, train
+from poker_rl.train.train_ppo import build_model, make_folder, train
 from server.lineup import find_checkpoints
 
 
@@ -79,12 +80,18 @@ def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):
 
 def test_a_second_run_does_not_mix_with_the_first(tmp_path):
     train(tiny(tmp_path))
-    first = (tmp_path / "tiny_final.zip").read_bytes()
+    first = (tmp_path / "tiny" / "final.zip").read_bytes()
     train(replace(tiny(tmp_path), seed=1))
-    assert (tmp_path / "tiny_final.zip").read_bytes() == first
-    assert len(list((tmp_path / "tiny" / "ckpts").iterdir())) == 4
-    assert len(list((tmp_path / "tiny_2" / "ckpts").iterdir())) == 4
-    assert (tmp_path / "tiny_2_final.zip").exists()
+    assert (tmp_path / "tiny" / "final.zip").read_bytes() == first
+    assert {path.name for path in tmp_path.iterdir()} == {"tiny", "tiny_2"}
+    for run in "tiny", "tiny_2":
+        assert len(list((tmp_path / run).rglob("*.zip"))) == 5  # the final one and four younger ones
+
+
+def test_runs_that_start_together_get_different_folders(tmp_path):
+    with ThreadPoolExecutor(8) as pool:
+        names = list(pool.map(lambda _: make_folder(tmp_path, "v2"), range(8)))
+    assert sorted(names) == ["v2", *(f"v2_{number}" for number in range(2, 9))]
 
 
 def test_a_run_writes_down_its_settings(tmp_path):
@@ -92,11 +99,12 @@ def test_a_run_writes_down_its_settings(tmp_path):
     train(settings)
     written = json.loads((tmp_path / "tiny" / "run.json").read_text())
     assert TrainConfig(**written["settings"]) == settings
+    assert written["packages"]["numpy"] == np.__version__
 
 
 def test_a_new_bot_sees_small_chips(tmp_path):
     train(tiny(tmp_path))
-    policy = MaskablePPO.load(tmp_path / "tiny_final.zip", device="cpu").policy
+    policy = MaskablePPO.load(tmp_path / "tiny" / "final.zip", device="cpu").policy
     assert isinstance(policy.features_extractor, SmallChips)
 
 
@@ -135,7 +143,7 @@ def test_a_bot_wins_nothing_from_copies_of_itself(bot_that_folds):
 
 def test_the_same_seed_gives_the_same_score(bot_that_folds, tmp_path):
     train(tiny(tmp_path))
-    scores = [evaluate(tmp_path / "tiny_final.zip", bot_that_folds, 3, 50, seed) for seed in (1, 1, 2)]
+    scores = [evaluate(tmp_path / "tiny" / "final.zip", bot_that_folds, 3, 50, seed) for seed in (1, 1, 2)]
     assert scores[0] == scores[1] != scores[2]
 
 

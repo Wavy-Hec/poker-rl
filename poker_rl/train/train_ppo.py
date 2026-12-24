@@ -6,10 +6,12 @@
 """
 
 import argparse
+import itertools
 import json
 import os
 import subprocess
 from dataclasses import asdict, replace
+from importlib.metadata import version
 from pathlib import Path
 
 from sb3_contrib import MaskablePPO
@@ -77,13 +79,15 @@ def build_model(cfg: TrainConfig):
     return model, pool, eval_env
 
 
-def free_name(folder, name):
-    """The name itself, or name_2, name_3 and so on if earlier runs have it."""
-    free, number = name, 1
-    while os.path.exists(os.path.join(folder, free)):
-        number += 1
-        free = f"{name}_{number}"
-    return free
+def make_folder(save_dir, name):
+    """Make a folder for a run and return its name. If `name` is taken, it is name_2, name_3 and so on."""
+    for number in itertools.count(1):
+        free = name if number == 1 else f"{name}_{number}"
+        try:
+            os.makedirs(os.path.join(save_dir, free))
+            return free
+        except FileExistsError:
+            pass
 
 
 def code_version():
@@ -98,11 +102,11 @@ def code_version():
 
 
 def train(cfg: TrainConfig):
-    # A folder of its own, so that the bots of two runs never mix, and in it what made them
-    cfg = replace(cfg, run_name=free_name(cfg.save_dir, cfg.run_name))
+    # Every run gets a folder of its own, so that the bots of two runs never mix.
+    cfg = replace(cfg, run_name=make_folder(cfg.save_dir, cfg.run_name))
     folder = os.path.join(cfg.save_dir, cfg.run_name)
-    os.makedirs(folder)
-    record = {"code": code_version(), "settings": asdict(cfg)}
+    packages = {name: version(name) for name in ("rlcard", "stable-baselines3", "sb3-contrib", "torch", "numpy")}
+    record = {"code": code_version(), "packages": packages, "settings": asdict(cfg)}
     Path(folder, "run.json").write_text(json.dumps(record, indent=2))
     print(f"This run is saved in {folder}")
 
@@ -148,11 +152,10 @@ def train(cfg: TrainConfig):
         progress_bar=False,
     )
 
-    final_path = os.path.join(cfg.save_dir, f"{cfg.run_name}_final")
-    model.save(final_path)
+    model.save(os.path.join(folder, "final.zip"))
     # The reward scale is only needed to continue training.
-    model.get_vec_normalize_env().save(os.path.join(cfg.save_dir, f"{cfg.run_name}_vecnorm.pkl"))
-    print(f"Saved final model to {final_path}.zip")
+    model.get_vec_normalize_env().save(os.path.join(folder, "vecnorm.pkl"))
+    print(f"Saved the final bot as {folder}/final.zip")
     return model
 
 

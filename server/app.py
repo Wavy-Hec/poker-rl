@@ -37,7 +37,7 @@ def load_bots():
     chosen = [path.strip() for path in os.environ.get("POKER_MODEL", "").split(",") if path.strip()]
     paths = chosen[: PLAYERS - 1] or find_checkpoints(MODELS, PLAYERS - 1)
     bots = [PolicyAgent.load(path) for path in paths]
-    print("At the table:", ", ".join(bot.name for bot in bots) or "random players, no model found")
+    print("At the table:", ", ".join(map(str, paths)) or "random players, no model found")
     return bots
 
 
