@@ -1,0 +1,50 @@
+// On GitHub Pages there is no server, so this file takes the place of static/connection.js there
+// and runs the table in the browser, bots included. The page can't tell the difference.
+
+import { Game } from "./game.js";
+import { loadBots } from "./network.js";
+
+const PACE = 550; // milliseconds a bot takes to act, as in server/app.py
+let game, tell, timer;
+
+export async function connect(onState, onLost) {
+  tell = onState;
+  try {
+    game = new Game(await loadBots());
+  } catch {
+    onLost();
+    setTimeout(() => connect(onState, onLost), 1500);
+    return;
+  }
+  // A refresh of the page finds its hand again.
+  if (sessionStorage.game) Object.assign(game, JSON.parse(sessionStorage.game));
+  else game.newHand();
+  next();
+}
+
+// The same messages that server/app.py understands
+export function send({ cmd, action, decision }) {
+  if (cmd === "new_hand" && game.result) game.newHand();
+  if (cmd === "skip") while (!["you", null].includes(game.waitingFor)) game.advance();
+  if (cmd === "start_over" && game.result) {
+    game.startOver();
+    game.newHand();
+  }
+  if (!cmd && decision === game.decision) game.act(action);
+  next();
+}
+
+// Tell the page how things stand and move on after a pause, unless it is up to you.
+function next() {
+  sessionStorage.game = JSON.stringify(game);
+  tell(game.view());
+  clearTimeout(timer);
+  if (["you", null].includes(game.waitingFor)) return;
+  let pause = PACE;
+  if (game.folded[0]) pause = PACE / 3;
+  if (game.cardsUp) pause = 2 * PACE; // time to watch the board
+  timer = setTimeout(() => {
+    game.advance();
+    next();
+  }, pause);
+}

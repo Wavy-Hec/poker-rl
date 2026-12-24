@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -26,3 +27,33 @@ jobs:
         env:
           POKER_AI_PACE: "0"
         run: python -m pytest tests/ -q
+
+  # Publishes the table on GitHub Pages once the tests have passed. For this the source under
+  # Settings > Pages has to be "GitHub Actions".
+  website:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the page together, with the table from web/ instead of the server
+        run: |
+          mkdir site
+          cp -r server/static site/static
+          mv site/static/index.html site/
+          cp -r web/* site/static/
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - uses: actions/deploy-pages@v4
+        id: publish

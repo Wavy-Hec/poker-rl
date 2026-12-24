@@ -2,6 +2,8 @@
 
 A poker bot trained with reinforcement learning, and a table in the browser where you can play against it. It plays 6-max No-Limit Texas Hold'em. You take one seat and the bot plays the other five.
 
+**[Play against it here](https://wavy-hec.github.io/poker-rl/)**, there is nothing to install.
+
 ![Playing a hand against the bots in the browser](docs/demo.gif)
 
 It learned by self-play. During training I froze a copy of the policy every so often and added it to the pool of opponents, so it kept playing against older versions of itself. The training is PPO with action masking (`MaskablePPO` from sb3-contrib), and [RLCard](https://github.com/datamllab/rlcard) deals the cards and runs the betting. On each turn the bot can fold, check or call, raise half the pot, raise the pot, or go all in.
@@ -38,7 +40,7 @@ python scripts/play_cli.py --hands 20
 
 Under every seat it says how long that version of the bot trained, so "150k steps" is the one saved after 150,000. When a hand is over all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how often it folds, calls, raises or goes all in there, and the arrow points at what it did this time. Point at a line to read the numbers.
 
-Your buttons have keys, always the first letter: F to fold, C to check or call, S for the small bet or raise, B for the big one, A to go all in, and N for the next hand. After folding, S skips to the end.
+Your buttons have keys, always the first letter: F to fold, C to check or call, S for the small bet or raise and B for the big one, A to go all in, and N for the next hand. If only one size is possible the button just says Bet or Raise, so its key is B or R. After folding, S skips to the end.
 
 Some things about the table that aren't obvious:
 
@@ -48,9 +50,15 @@ Some things about the table that aren't obvious:
 - You aren't offered a fold when checking is free. The bots can still do it, and the 3M one does: if nobody raises, it throws away its big blind four times out of five.
 - Once you fold, the bots play three times as fast.
 - When everyone left is all in, their cards are turned up and the board is dealt one street at a time.
-- Your hand stays on the server, so refreshing the page doesn't lose it.
+- Refreshing the page doesn't lose your hand.
 
 The server looks in `models/` for the longest run it can find and seats its checkpoints from the youngest to the most trained. If there are fewer checkpoints than seats, the most trained one takes the rest. If there are more, it picks some from the whole run and always the last one. If there are none, the bots play at random. You can choose for yourself with `POKER_MODEL` (one or more files, separated by commas), and change the table size with `POKER_PLAYERS` (2 to 6) and how long the bots take to act with `POKER_AI_PACE` (in seconds).
+
+## The website
+
+GitHub Pages can't run Python, so there the whole game runs in your browser. The page is the same, but `web/connection.js` takes the place of the connection to the server, `web/game.js` is the table again in JavaScript, and `web/network.js` works out the bots' moves from the numbers in `web/bots`. `tests/test_web.py` plays the same hands at both tables and compares everything they tell the page.
+
+Every push to `main` publishes it once the tests have passed. To put other versions of the bot on it, run `python scripts/export_bots.py` with their files and commit what it writes.
 
 ## Train
 
@@ -85,6 +93,7 @@ poker_rl/train/    training loop and config
 poker_rl/eval/     evaluation
 server/            FastAPI and WebSocket server, the table's rules and who sits at it
 server/static/     the page, in plain JavaScript and CSS
+web/               the table and the bots in JavaScript, for the website
 scripts/           terminal game, cluster job and the libstdc++ helper
 tests/             run with: python -m pytest tests/ -q
 ```
