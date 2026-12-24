@@ -6,8 +6,11 @@
 """
 
 import argparse
+import json
 import os
-from dataclasses import replace
+import subprocess
+from dataclasses import asdict, replace
+from pathlib import Path
 
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.callbacks import MaskableEvalCallback
@@ -74,9 +77,34 @@ def build_model(cfg: TrainConfig):
     return model, pool, eval_env
 
 
+def free_name(folder, name):
+    """The name itself, or name_2, name_3 and so on if earlier runs have it."""
+    free, number = name, 1
+    while os.path.exists(os.path.join(folder, free)):
+        number += 1
+        free = f"{name}_{number}"
+    return free
+
+
+def code_version():
+    """The commit this code is from, followed by "-dirty" if files were changed since."""
+    try:
+        done = subprocess.run(
+            ["git", "describe", "--always", "--dirty"], cwd=Path(__file__).parent, capture_output=True, text=True
+        )
+    except OSError:  # git isn't installed
+        return None
+    return done.stdout.strip() or None
+
+
 def train(cfg: TrainConfig):
+    # A folder of its own, so that the bots of two runs never mix, and in it what made them
+    cfg = replace(cfg, run_name=free_name(cfg.save_dir, cfg.run_name))
     best_dir = os.path.join(cfg.save_dir, cfg.run_name)
-    os.makedirs(best_dir, exist_ok=True)
+    os.makedirs(best_dir)
+    record = {"code": code_version(), "settings": asdict(cfg)}
+    Path(best_dir, "run.json").write_text(json.dumps(record, indent=2))
+    print(f"This run is saved in {best_dir}")
 
     model, pool, eval_env = build_model(cfg)
 

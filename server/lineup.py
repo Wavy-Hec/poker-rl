@@ -11,7 +11,7 @@ def find_checkpoints(models, seats):
 
     A run is a folder such as models/nlhe_6max together with models/nlhe_6max_final.zip.
     If it has more checkpoints than there are seats, the choice is spread evenly over the run
-    and always includes the last one.
+    and always includes the last one. Of two equally long runs the newer one is taken.
     """
     runs = {}
     for path in models.rglob("*.zip"):
@@ -21,12 +21,12 @@ def find_checkpoints(models, seats):
             print(f"Skipping {path}, which is not a checkpoint")
             continue
         run = path.relative_to(models).parts[0].removesuffix("_final.zip")
-        runs.setdefault(run, []).append((steps, path))
+        runs.setdefault(run, []).append((steps, path.stat().st_mtime, path))
     if not runs:
         return []
     best = sorted(max(runs.values(), key=max))
     picks = np.linspace(len(best) - 1, 0, min(seats, len(best))).round().astype(int)
-    return [best[i][1] for i in reversed(picks)]
+    return [best[i][-1] for i in reversed(picks)]
 
 
 def training_steps(path):

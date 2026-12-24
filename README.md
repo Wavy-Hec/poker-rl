@@ -64,7 +64,7 @@ Some things about the table that aren't obvious:
 
 ### Which bots sit down
 
-The server looks in `models/` for the run that trained longest and seats the versions it saved, from the youngest to the most trained. With fewer versions than seats, the most trained one takes the rest. With more, it picks some from the whole run and always the last one. With none, the bots play at random.
+The server looks in `models/` for the run that trained longest, or the newest of them, and seats the versions it saved, from the youngest to the most trained. With fewer versions than seats, the most trained one takes the rest. With more, it picks some from the whole run and always the last one. With none, the bots play at random.
 
 You can name the files yourself with `POKER_MODEL` (one or more, separated by commas), set the number of seats with `POKER_PLAYERS` (2 to 6), and set how many seconds a bot takes to act with `POKER_AI_PACE`.
 
@@ -83,6 +83,8 @@ tensorboard --logdir models/tb
 ```
 
 During the first million steps, when its play changes the most, a version is saved every 100,000 steps, and after that every million. They end up in `models/nlhe_6max_v2/ckpts`, where the web table finds them.
+
+Every run gets a folder of its own. If there is one with that name already, the new one is called `nlhe_6max_v2_2` and so on, or you choose a name with `--run-name`. The file `run.json` in it says which settings and which commit made the bots.
 
 A run leaves two more bots. `models/nlhe_6max_v2_final.zip` is the one from the end. `models/nlhe_6max_v2/best_model.zip` is the version that did best against a copy of itself, frozen after 200,000 steps.
 

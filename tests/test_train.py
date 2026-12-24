@@ -1,5 +1,8 @@
 """Training in miniature: what is saved, when, and that the result can play."""
 
+import json
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import torch
@@ -73,6 +76,23 @@ def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):
     seated = [PolicyAgent.load(path).name for path in find_checkpoints(tmp_path, 3)]
     assert (seated[0], seated[-1]) == ("128", "512")
     assert (tmp_path / "tiny" / "best_model.zip").exists()
+
+
+def test_a_second_run_does_not_mix_with_the_first(tmp_path):
+    train(tiny(tmp_path))
+    first = (tmp_path / "tiny_final.zip").read_bytes()
+    train(replace(tiny(tmp_path), seed=1))
+    assert (tmp_path / "tiny_final.zip").read_bytes() == first
+    assert len(list((tmp_path / "tiny" / "ckpts").iterdir())) == 4
+    assert len(list((tmp_path / "tiny_2" / "ckpts").iterdir())) == 4
+    assert (tmp_path / "tiny_2_final.zip").exists()
+
+
+def test_a_run_writes_down_its_settings(tmp_path):
+    settings = replace(tiny(tmp_path), seed=5)
+    train(settings)
+    written = json.loads((tmp_path / "tiny" / "run.json").read_text())
+    assert TrainConfig(**written["settings"]) == settings
 
 
 def test_a_new_bot_sees_small_chips(tmp_path):

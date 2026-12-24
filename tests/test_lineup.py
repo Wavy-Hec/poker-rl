@@ -1,5 +1,7 @@
 """Which checkpoints get a seat."""
 
+import os
+
 import pytest
 from sb3_contrib import MaskablePPO
 
@@ -61,3 +63,10 @@ def test_the_most_trained_run_wins_and_runs_are_not_mixed(tmp_path, save):
     save(tmp_path / "nlhe_6max_v2" / "best_model.zip", 9_000_000)
     save(tmp_path / "nlhe_6max_v2_final.zip", 12_000_000)
     assert ages(find_checkpoints(tmp_path, seats=5)) == [9_000_000, 12_000_000]
+
+
+def test_of_two_equally_long_runs_the_newer_one_sits_down(tmp_path, save):
+    for run, saved_at in ("v2", 1_000), ("v2_2", 3_000), ("v2_3", 2_000):
+        save(tmp_path / f"{run}_final.zip", 3_000_000)
+        os.utime(tmp_path / f"{run}_final.zip", (saved_at, saved_at))
+    assert find_checkpoints(tmp_path, seats=5) == [tmp_path / "v2_2_final.zip"]
