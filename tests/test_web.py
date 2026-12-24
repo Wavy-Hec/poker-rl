@@ -141,6 +141,18 @@ def test_moves_and_cards_are_drawn_fairly():
     assert max(abs(share * 52 - 1) for share in told["cards"]) < 0.2
 
 
+@pytest.mark.skipif(not shutil.which("cp"), reason="the command is written for Linux, which Vercel uses")
+def test_vercel_puts_the_website_together(tmp_path):
+    for folder in "server", "web":
+        shutil.copytree(ROOT / folder, tmp_path / folder)
+    settings = json.loads((ROOT / "vercel.json").read_text())
+    subprocess.run(settings["buildCommand"], shell=True, cwd=tmp_path, check=True)
+    site = tmp_path / settings["outputDirectory"]
+    assert (site / "index.html").read_text() == (ROOT / "server" / "static" / "index.html").read_text()
+    for file in "connection.js", "game.js", "bots/bots.json":
+        assert (site / "static" / file).read_text() == (ROOT / "web" / file).read_text()
+
+
 def test_the_bots_on_the_site_are_complete():
     bots = json.loads((ROOT / "web" / "bots" / "bots.json").read_text())
     assert 1 <= len(bots) <= 5

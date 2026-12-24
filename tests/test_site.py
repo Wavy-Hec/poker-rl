@@ -19,7 +19,7 @@ LOOK = "() => [...document.querySelectorAll('.seat, #board, #moves')].map((el) =
 
 
 def answer(route):
-    """Hand out the files as on GitHub Pages: web/ goes over the ones from the server."""
+    """Hand out the files like the website does: web/ goes over the ones from the server."""
     name = route.request.url.removeprefix(SITE).split("?")[0].removeprefix("static/") or "index.html"
     file = ROOT / "web" / name
     route.fulfill(path=file if file.exists() else ROOT / "server" / "static" / name)

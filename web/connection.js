@@ -1,4 +1,4 @@
-// On GitHub Pages there is no server, so this file takes the place of static/connection.js there
+// The website has no server, so this file takes the place of static/connection.js there
 // and runs the table in the browser, bots included. The page can't tell the difference.
 
 import { Game } from "./game.js";
