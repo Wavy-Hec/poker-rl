@@ -12,11 +12,12 @@ def observe(state):
 
 
 def made_hand(hand, board):
-    """0 if the board alone is as good, 0.25 for a pair, 0.5 for two pair, up to 2 for a straight flush.
+    """0.25 for a pair, 0.5 for two pair, up to 2 for a straight flush, but 0 if the board alone makes
+    the same kind of hand.
 
-    RLCard doesn't say which cards are the player's own, so aces on K-7-2 look like 7-2 on A-A-K.
-    One number for all kinds of hands is enough. What the network learns from the many pairs then
-    also holds for flushes, which it hardly ever sees.
+    RLCard's flags for the cards don't say which are the player's own, so aces on K-7-2 look like
+    7-2 on A-A-K. This is one number and not a flag for each kind of hand, because what the network
+    learns from the many pairs then also holds for flushes, which it hardly ever sees.
     """
     kind = best_kind(hand + board)
     return kind / 4 if kind > best_kind(board) else 0

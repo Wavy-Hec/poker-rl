@@ -42,8 +42,8 @@ export function kicker(winner, losers) {
   return WORDS[best(winner).find((rank, i) => rank !== theirs[i])];
 }
 
-// What a player's own two cards make, as poker_rl/env/observation.py tells the bots: 0 if the board
-// alone is as good, 0.25 for a pair, 0.5 for two pair, up to 2 for a straight flush.
+// The hand that a player's own two cards make, as poker_rl/env/observation.py tells the bots: 0.25 for
+// a pair, 0.5 for two pair, up to 2 for a straight flush, but 0 if the board alone makes the same kind.
 export function madeHand(hand, board) {
   const kind = bestKind([...hand, ...board]);
   return kind > bestKind(board) ? kind / 4 : 0;
