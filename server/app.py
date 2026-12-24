@@ -34,11 +34,8 @@ def seats_wanted():
 
 
 def load_bots():
-    chosen = os.environ.get("POKER_MODEL")
-    if chosen:
-        paths = [path.strip() for path in chosen.split(",") if path.strip()][: PLAYERS - 1]
-    else:
-        paths = find_checkpoints(MODELS, PLAYERS - 1)
+    chosen = [path.strip() for path in os.environ.get("POKER_MODEL", "").split(",") if path.strip()]
+    paths = chosen[: PLAYERS - 1] or find_checkpoints(MODELS, PLAYERS - 1)
     bots = [PolicyAgent.load(path) for path in paths]
     print("At the table:", ", ".join(bot.name for bot in bots) or "random players, no model found")
     return bots

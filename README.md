@@ -16,9 +16,15 @@ It doesn't play well yet. I released two versions from the same run. The one sav
 pip install -r requirements.txt
 ```
 
+On Linux this downloads about 3 GB, because PyTorch comes with everything for NVIDIA GPUs. Without one, install the small version first:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
 To skip training, download both versions from the [latest release](https://github.com/Wavy-Hec/poker-rl/releases/latest). Put `best_model.zip` at `models/nlhe_6max/best_model.zip` and `nlhe_6max_final.zip` at `models/nlhe_6max_final.zip`. The first one is the version from 150,000 steps. That run kept whichever version won the most against random players under that name. This says little, because calling every bet already beats them by 2 to 3 big blinds a hand.
 
-If you get a `libstdc++` error, your system library is older than the one matplotlib needs. Run the same command through `scripts/with_env.sh`, which loads conda's copy instead:
+If you get a `libstdc++` error, your system library is older than the one the Python packages need. Run the same command through `scripts/with_env.sh`, which loads conda's copy instead:
 
 ```bash
 scripts/with_env.sh uvicorn server.app:app --port 8000
@@ -38,7 +44,7 @@ In the terminal, where you see less of the bots' cards and thinking:
 python scripts/play_cli.py --hands 20
 ```
 
-Under every seat it says how long that version of the bot trained, so "150k steps" is the one saved after 150,000. When a hand is over all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how often it folds, calls, raises or goes all in there, and the arrow points at what it did this time. Point at a line to read the numbers.
+Under every seat it says how long that version of the bot trained, so "150k steps" is the one saved after 150,000. When a hand is over all the cards are turned up and you get a list of every move. The bar next to a bot's move shows how often it folds, calls, raises or goes all in there, and the arrow points at what it did this time. Pick a line to read the numbers.
 
 Your buttons have keys, always the first letter: F to fold, C to check or call, S for the small bet or raise and B for the big one, A to go all in, and N for the next hand. If only one size is possible the button just says Bet or Raise, so its key is B or R. After folding, S skips to the end.
 
@@ -58,7 +64,7 @@ The server looks in `models/` for the longest run it can find and seats its chec
 
 GitHub Pages can't run Python, so there the whole game runs in your browser. The page is the same, but `web/connection.js` takes the place of the connection to the server, `web/game.js` is the table again in JavaScript, and `web/network.js` works out the bots' moves from the numbers in `web/bots`. `tests/test_web.py` plays the same hands at both tables and compares everything they tell the page.
 
-Every push to `main` publishes it once the tests have passed. To put other versions of the bot on it, run `python scripts/export_bots.py` with their files and commit what it writes.
+Every push to `main` publishes it once the tests have passed. For that to work, the source under Settings > Pages has to be set to "GitHub Actions" once. To put other versions of the bot on it, run `python scripts/export_bots.py` with up to five files and commit what it writes.
 
 ## Train
 
@@ -94,8 +100,9 @@ poker_rl/eval/     evaluation
 server/            FastAPI and WebSocket server, the table's rules and who sits at it
 server/static/     the page, in plain JavaScript and CSS
 web/               the table and the bots in JavaScript, for the website
-scripts/           terminal game, cluster job and the libstdc++ helper
+scripts/           terminal game, export for the website, cluster job and the libstdc++ helper
 tests/             run with: python -m pytest tests/ -q
+                   (test_web.py needs Node.js; test_site.py needs Chrome and pip install playwright)
 ```
 
 Next I'd like to add a Deep CFR baseline to measure how exploitable the bot is, and difficulty levels that use its older versions.

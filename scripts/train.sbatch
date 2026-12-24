@@ -1,6 +1,6 @@
 #!/bin/bash
 # The full 6-max run on the cluster. From the project root:
-#     sbatch scripts/train.sbatch
+#     mkdir -p models && sbatch scripts/train.sbatch     # the log goes into models/
 #     tail -f models/train_v2_<jobid>.log
 #SBATCH --job-name=poker-v2
 #SBATCH --partition=kimq
