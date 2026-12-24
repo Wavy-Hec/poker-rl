@@ -49,11 +49,12 @@ def test_a_broken_file_is_named_and_left_out(tmp_path, save, capsys):
     assert "half_a_download.zip" in capsys.readouterr().out
 
 
-def test_a_long_run_is_spread_from_its_start_to_its_end(tmp_path, save):
-    for million in range(1, 13):
-        save(tmp_path / "v2" / "ckpts" / f"step_{million}.zip", million * 1_000_000)
-    picked = [steps // 1_000_000 for steps in ages(find_checkpoints(tmp_path, seats=5))]
-    assert picked == [1, 4, 7, 9, 12]
+def test_a_long_run_sends_a_young_a_middling_and_its_last_version(tmp_path, save):
+    for steps in [*range(100_000, 1_000_001, 100_000), 2_000_000, 3_000_000]:
+        save(tmp_path / "v2" / "ckpts" / f"step_{steps}.zip", steps)
+    save(tmp_path / "v2_final.zip", 3_006_464)
+    assert ages(find_checkpoints(tmp_path, seats=5)) == [300_000, 1_000_000, 3_006_464]
+    assert ages(find_checkpoints(tmp_path, seats=2)) == [1_000_000, 3_006_464]
 
 
 def test_the_most_trained_run_wins_and_runs_are_not_mixed(tmp_path, save):
