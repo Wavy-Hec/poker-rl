@@ -1,147 +1,436 @@
+/* The page is the cloth of a card table seen from above. Everything on it is ink printed on the
+   cloth, card stock, or something with an edge that lies on it: chips, buttons and plaques. */
+
+@font-face {
+  font-family: Besley;
+  src: url("fonts/besley-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
+}
+
 :root {
-  --felt: #16734a;
-  --felt-edge: #0c4d31;
-  --gold: #e9c46a;
-  --chip: #f4a261;
-  --card-bg: #fdfdfd;
-  --red: #d33;
-  --dark: #1b1b1f;
-  --panel: #23232b;
+  --cloth: #7fadd0;
+  --print: #5a8ab0;  /* the name printed on it */
+  --shade: #5c8db3;  /* the cloth right beside something that lies on it */
+  --ink: #14191f;
+  --faded: #1f3f58;  /* names of players who are out of the hand */
+  --stock: #fdfcf8;
+  --red: #c4212f;
+  --fold: #3a6a93;
+  --action: #f6c52d;
+
+  /* The two chips. Only the top one of a pile has clear spots, or a stack looks like static. */
+  --five: #c4212f;
+  --five-edge: #7d0f1a;
+  --five-spot: #fdfcf8;
+  --five-under: #dd8f8d;
+  --one: #f4f1e8;
+  --one-edge: #a19d90;
+  --one-spot: #234a7d;
+  --one-under: #93a4bd;
+  --inlay: #fdfcf8;
+  --numeral: #14191f;
 }
 
-* { box-sizing: border-box; }
+/* The table is one picture, so everything is measured in rem and rem follows the window. */
+html {
+  font-size: clamp(12px, min(1.25vw, 1.98vh), 26px);
+  forced-color-adjust: none; /* the colours mean something, and there is enough contrast to read all */
+}
+@media (prefers-reduced-motion: no-preference) { html, #history ol { scroll-behavior: smooth; } }
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
 body {
-  margin: 0;
-  font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-  background: radial-gradient(circle at 50% 0%, #2a2a35, #14141a 70%);
-  color: #eee;
-  min-height: 100vh;
+  --chip: 2.75; /* rem across */
+  background: var(--cloth) url("cloth.svg");
+  color: var(--ink);
+  font: 600 1rem/1.25 Besley, Georgia, serif;
 }
 
-header {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 12px 20px; background: var(--panel); border-bottom: 1px solid #000;
-}
-header h1 { font-size: 20px; margin: 0; }
-.subtitle { font-size: 12px; color: #aaa; font-weight: normal; margin-left: 8px; }
-.stats { display: flex; gap: 16px; align-items: center; font-size: 14px; }
-.stats b { color: var(--gold); }
-.ai-badge { background: #333; padding: 3px 8px; border-radius: 10px; font-size: 12px; }
-.mini { background: #333; color: #ddd; border: 1px solid #555; border-radius: 6px;
-  padding: 3px 8px; cursor: pointer; font-size: 11px; }
-.mini:hover { background: #444; }
+#drawn-once { position: absolute; width: 0; height: 0; }
+#news { position: absolute; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-main { display: flex; flex-direction: column; align-items: center; padding: 24px 12px; }
+/* ---- The table. Every row has a fixed height, because nothing may move a printed line. */
 
-#table {
+#cloth {
   position: relative;
-  width: min(900px, 95vw);
-  height: min(540px, 60vw);
-  background: radial-gradient(ellipse at center, var(--felt), var(--felt-edge));
-  border: 14px solid #3a2a1a;
-  border-radius: 50% / 50%;
-  box-shadow: inset 0 0 60px rgba(0,0,0,.45), 0 12px 40px rgba(0,0,0,.5);
+  display: grid;
+  grid-template:
+    "p2 p3 p4" 8rem
+    "middle middle middle" minmax(0, 1fr)
+    "p1 p0 p5" 9.4rem
+    "moves moves moves" 6.4rem / 1fr 29.5rem 1fr;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 49rem;
+  padding: 1rem 1.75rem 0;
+  overflow: clip;
+  isolation: isolate;
 }
 
-#board-area {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-}
-#stage { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #cde9d9; }
-#pot {
-  background: rgba(0,0,0,.35); padding: 4px 14px; border-radius: 14px;
-  font-weight: bold; color: var(--gold); animation: potpulse 2.4s ease-in-out infinite;
-}
-@keyframes potpulse {
-  0%, 100% { box-shadow: 0 0 0 rgba(233,196,106,0); }
-  50% { box-shadow: 0 0 14px rgba(233,196,106,.45); }
-}
-#board { display: flex; gap: 8px; min-height: 78px; align-items: center; }
-/* community cards are a touch larger than hole cards */
-#board .card { width: 54px; height: 76px; }
-#board .card .rank { font-size: 24px; }
-#board .card .suit { font-size: 19px; }
-/* deal-in animation, applied only to newly revealed board cards */
-.card.deal { animation: dealin .35s ease-out; }
-@keyframes dealin {
-  from { opacity: 0; transform: translateY(-14px) scale(.85); }
-  to   { opacity: 1; transform: none; }
-}
+#line { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; } /* under everything */
+#line path { fill: none; stroke: var(--ink); stroke-width: .3125rem; }
 
-#result-banner {
-  margin-top: 6px; background: rgba(0,0,0,.65); border: 1px solid var(--gold);
-  color: var(--gold); padding: 6px 12px; border-radius: 8px; font-size: 13px;
-  text-align: center; max-width: 320px;
+#middle {
+  --board: calc(50% - 6.4rem); /* where the board starts, a little right of the centre */
+  grid-area: middle;
+  position: relative;
+  min-height: 0;
+  margin: 2.2rem 0 1.5rem;
 }
+#middle > * { position: absolute; }
 
-/* cards */
-.card {
-  width: 44px; height: 62px; background: var(--card-bg); border-radius: 6px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: var(--dark); font-weight: 700; box-shadow: 0 2px 5px rgba(0,0,0,.4);
-  border: 1px solid #ccc; line-height: 1;
-}
-.card .rank { font-size: 20px; }
-.card .suit { font-size: 16px; }
-.card.red { color: var(--red); }
-.card.back {
-  background: repeating-linear-gradient(45deg, #2b5d99, #2b5d99 6px, #21487a 6px, #21487a 12px);
-  border: 1px solid #14305a;
-}
-.card.small { width: 30px; height: 42px; }
-.card.small .rank { font-size: 13px; }
-.card.small .suit { font-size: 11px; }
+#board { top: calc(50% - 3.8rem); left: var(--board); display: flex; justify-content: space-between; width: 29.5rem; }
+#board .card, .empty { width: 5.4rem; }
+.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--ink); border-radius: .38rem; }
 
-/* seats */
+#pot { right: calc(100% - var(--board) + 2rem); bottom: calc(50% - 3.7rem); display: grid; justify-items: end; gap: .9rem; }
+#pot b { font-size: 3rem; font-weight: 800; line-height: .75; }
+
+#message, #story { left: var(--board); }
+#message { bottom: calc(50% + 4.7rem); width: 37rem; font-size: 1.6rem; font-weight: 800; line-height: 1.15; text-wrap: balance; }
+#story { top: calc(50% + 4.7rem); width: 31rem; font-size: 1.0625rem; line-height: 1.3; text-wrap: balance; }
+#story a { display: none; color: inherit; }
+
+/* The name of the game and the rules of the house, at the right end of the table */
+#print {
+  grid-area: middle;
+  align-self: center;
+  justify-self: end;
+  width: 11rem;
+  margin: 4rem 2.3rem 0 0; /* level with the cards */
+  color: var(--faded);
+  font-size: .9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+#print b { display: block; margin-bottom: .8rem; color: var(--print); font-size: 3.1rem; font-weight: 900; line-height: .92; }
+#print p + p { margin-top: .35rem; }
+
+#count, #hint { position: absolute; bottom: 1.5rem; max-width: 15rem; font-size: .9375rem; text-wrap: balance; }
+#count { left: 1.75rem; }
+#hint { right: 1.75rem; text-align: right; }
+.over #hint { max-width: 20rem; }
+#count .plain { display: block; margin-left: -.4rem; }
+
+/* ---- Seats. On the right they are mirrored, so the table is even. */
+
 .seat {
-  position: absolute; transform: translate(-50%, -50%);
-  width: 132px; text-align: center;
+  display: grid;
+  grid-template:
+    "stack name hand" 1fr
+    "stack trained hand" 1.05rem
+    "stack said hand" 1.5rem
+    "stack amount hand" auto / 5.6rem 8.2rem auto;
+  column-gap: .75rem;
+  align-items: end;
+  justify-content: start;
 }
-.seat .nameplate {
-  background: var(--panel); border: 1px solid #000; border-radius: 10px;
-  padding: 6px 8px; box-shadow: 0 3px 8px rgba(0,0,0,.4);
+.place-0 { grid-area: p0; scroll-margin-bottom: 6.4rem; } /* the height of your options */
+ .place-1 { grid-area: p1; } .place-2 { grid-area: p2; }
+.place-3 { grid-area: p3; } .place-4 { grid-area: p4; } .place-5 { grid-area: p5; }
+.seat.place-4, .seat.place-5 {
+  grid-template:
+    "hand name stack" 1fr
+    "hand trained stack" 1.05rem
+    "hand said stack" 1.5rem
+    "hand amount stack" auto / auto 8.2rem 5.6rem;
+  justify-content: end;
+  text-align: right;
 }
-.seat .pname { font-size: 13px; font-weight: 600; }
-.seat .stack { font-size: 12px; color: var(--gold); }
-.seat.current .nameplate { outline: 2px solid var(--gold); box-shadow: 0 0 16px var(--gold); }
-.seat.folded { opacity: .4; }
-.seat.human .pname { color: #7fd1ff; }
-.seat .holecards { display: flex; gap: 4px; justify-content: center; margin-bottom: 4px; min-height: 42px; }
-.seat .bet {
-  font-size: 11px; color: #fff; background: var(--chip); color: #1b1b1f;
-  display: inline-block; padding: 1px 7px; border-radius: 10px; margin-top: 4px; min-height: 0;
-}
-.seat .bet.empty { visibility: hidden; }
-.badge-d {
-  display: inline-block; width: 18px; height: 18px; line-height: 18px;
-  background: #fff; color: #000; border-radius: 50%; font-size: 11px; font-weight: 800;
-  margin-left: 4px;
-}
-.seat .winner-tag { color: #6fe06f; font-size: 11px; font-weight: 700; }
-/* last-action speech bubble, floats above the seat */
-.seat .last-act {
-  position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
-  background: #f4f4f8; color: #1b1b1f; font-size: 11px; font-weight: 700;
-  padding: 2px 9px; border-radius: 11px; white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0,0,0,.5); animation: dealin .25s ease-out;
-}
-.seat.folded .last-act { background: #8a8a8a; color: #2a2a2a; }
 
-/* action bar */
-#action-bar { margin-top: 22px; text-align: center; min-height: 90px; }
-#status-line { font-size: 14px; color: #cfcfcf; margin-bottom: 10px; min-height: 18px; }
-#buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-button.act {
-  background: #2d6cdf; color: #fff; border: none; border-radius: 8px;
-  padding: 10px 18px; font-size: 15px; cursor: pointer; box-shadow: 0 3px 0 #1b4ea8;
+.name { grid-area: name; font-size: 1.375rem; font-weight: 800; line-height: 1.1; }
+.trained { grid-area: trained; font-size: .9375rem; line-height: 1.1; }
+.said { grid-area: said; white-space: nowrap; }
+.amount { grid-area: amount; font-size: 1.875rem; font-weight: 800; line-height: 1; }
+.stack { grid-area: stack; display: grid; justify-items: end; } /* the reds always next to the name */
+.place-4 .stack, .place-5 .stack { justify-items: start; }
+.hand { grid-area: hand; display: flex; gap: .3rem; }
+.hand > .card { width: 3rem; }
+.place-0 .hand > .card { width: 6.5rem; }
+.place-1 .hand, .place-5 .hand { align-self: start; margin-top: .7rem; } /* near the line, like the others */
+.won .said { font-weight: 800; }
+
+/* Out of the hand: the stack sinks into the cloth and the cards go pale. */
+.folded {
+  --five: #5587af; --five-edge: #4a7aa1; --five-spot: #7ca8ca; --five-under: #6594ba;
+  --one: #86b1d1; --one-edge: #5f90b6; --one-spot: #5587af; --one-under: #74a2c5;
+  --inlay: #86b1d1; --numeral: #33597a;
+  color: var(--faded);
 }
-button.act:hover { background: #3a7bf0; }
-button.act:active { transform: translateY(2px); box-shadow: none; }
-button.act.fold { background: #b3433a; box-shadow: 0 3px 0 #7e2c25; }
-button.act.fold:hover { background: #c8534a; }
-button.primary {
-  background: var(--gold); color: #1b1b1f; border: none; border-radius: 8px;
-  padding: 10px 22px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 8px;
+.folded .chips { filter: none; }
+.folded .card { --stock: #cddee9; --suit: #3d5162; }
+.folded .card.red { --suit: #aa566c; }
+
+/* Bets lie in front of the cards, inside the line. */
+.bet { display: flex; align-items: flex-end; gap: .5rem; }
+.bet > b { font-size: 1.5rem; font-weight: 800; line-height: 1; }
+.bet.place-1, .bet.place-2 { left: 15.4rem; }
+.bet.place-3, .bet.place-0 { left: calc(50% + .65rem); }
+.bet.place-4, .bet.place-5 { right: 15.4rem; }
+.bet.place-2, .bet.place-3, .bet.place-4 { top: .9rem; }
+.bet.place-1, .bet.place-0, .bet.place-5 { bottom: .9rem; }
+
+/* ---- Things with an edge: the two round buttons, and the plaques you act with */
+
+.puck {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 3.8rem;
+  height: 3.8rem;
+  offset-rotate: 0deg; /* it slides along the line without turning */
+  border-radius: 50%;
+  background: var(--stock);
+  box-shadow: 0 .22rem 0 #c3bfb2, .18rem .4rem 0 var(--shade);
+  font-size: .6rem;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
 }
-.hidden { display: none !important; }
-footer { text-align: center; color: #888; font-size: 12px; padding: 14px; }
+#action { background: var(--action); box-shadow: 0 .22rem 0 #b98d0f, .18rem .4rem 0 var(--shade); }
+#action { font-size: .8rem; }
+.puck i { display: none; }
+
+/* In a window that is too short for the table your options stay in sight. The strip they lie on is
+   as wide as the page, so clicks beside them have to go through it. */
+#moves {
+  grid-area: moves;
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: .7rem;
+  padding-top: .9rem;
+  pointer-events: none;
+}
+#moves > * { pointer-events: auto; }
+
+.plaque {
+  position: relative;
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+  justify-items: center;
+  min-width: 7.4rem;
+  height: 4.2rem;
+  padding: .35rem .95rem;
+  border: 0;
+  border-radius: .5rem;
+  box-shadow: 0 .22rem 0 var(--edge), .18rem .4rem 0 var(--shade);
+  color: var(--ink);
+  font: 700 1.0625rem/1 Besley, Georgia, serif;
+  cursor: pointer;
+}
+.plaque::before { content: ""; position: absolute; inset: .28rem; border: .09rem solid; border-radius: .3rem; opacity: .3; }
+.plaque b { font-size: 1.5rem; font-weight: 800; }
+.plaque small { font-size: .9375rem; font-weight: 600; }
+.verb::first-letter { /* the key to press */
+  text-decoration-line: underline;
+  text-decoration-thickness: .09em;
+  text-underline-offset: .14em;
+}
+.plaque.fold, .plaque.big, .plaque.all-in, .plaque.small b { color: var(--stock); }
+@media (hover: none) { .verb::first-letter { text-decoration-line: none; } }
+.plaque:hover { transform: translateY(-.1rem); }
+.plaque:active { transform: translateY(.18rem); box-shadow: 0 .04rem 0 var(--edge), .06rem .12rem 0 var(--shade); }
+
+.plain { border: 0; padding: .25rem .4rem; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+:focus-visible { outline: .2rem solid var(--ink); outline-offset: .3rem; }
+
+/* The five moves, on the plaques, in the bars and in the key */
+.fold { background: var(--fold); --edge: #264c6d; }
+.call { background: var(--stock); --edge: #c3bfb2; }
+.small { background: linear-gradient(var(--stock) 50%, var(--red) 50%); --edge: #86121d; }
+.big { background: var(--red); --edge: #86121d; }
+.all-in { background: var(--ink); --edge: #000; }
+
+/* ---- Chips and cards */
+
+.chips { display: block; filter: drop-shadow(.125rem .125rem 0 var(--shade)); }
+.chip-5 .body { fill: var(--five); stroke: var(--five-edge); }
+.chip-1 .body { fill: var(--one); stroke: var(--one-edge); }
+.spots { fill: none; stroke-width: 6; stroke-dasharray: 4.9 9.63; }
+.chip-5 .spots { stroke: var(--five-spot); }
+.chip-1 .spots { stroke: var(--one-spot); }
+.under.chip-5 .spots { stroke: var(--five-under); }
+.under.chip-1 .spots { stroke: var(--one-under); }
+.inlay { fill: var(--inlay); stroke-width: .75; }
+.chip-5 .inlay { stroke: var(--five-edge); }
+.chip-1 .inlay { stroke: var(--one-edge); }
+symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); }
+.in-flight { position: fixed; z-index: 1; pointer-events: none; }
+
+.card { display: block; flex: none; filter: drop-shadow(.125rem .125rem 0 var(--shade)); --suit: var(--ink); }
+.card.red { --suit: var(--red); }
+.card text { font-weight: 700; }
+.paper { fill: var(--stock); }
+.ink { fill: var(--suit); }
+.wash { fill: var(--cloth); }
+.line { fill: none; stroke: var(--suit); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.line.thin { stroke-width: 1.5; }
+.gap { fill: var(--stock); }
+.gapline { fill: none; stroke: var(--stock); stroke-width: 1.4; stroke-linecap: round; }
+.back { fill: #234a7d; }
+
+/* Dealt by hand, so nothing lies perfectly straight. */
+#board > .card:nth-child(2) { rotate: .7deg; }
+#board > .card:nth-child(3) { rotate: -.6deg; }
+#board > .card:nth-child(4) { rotate: .9deg; }
+#board > .card:nth-child(5) { rotate: -.8deg; }
+.hand > .card:first-child { rotate: var(--first, -1.6deg); }
+.hand > .card:last-child { rotate: var(--second, 1.2deg); }
+.hand > .face-down:last-child { margin-left: -1.1rem; }
+.place-1 { --first: -7deg; --second: 1deg; }
+.place-2 { --first: -3deg; --second: 5deg; }
+.place-3 { --first: -5deg; --second: 2.5deg; }
+.place-4 { --first: -2deg; --second: 7deg; }
+.place-5 { --first: -6deg; --second: 3deg; }
+.seat:has(.hand > .card:not(.face-down)) { --first: -1.2deg; --second: 1.4deg; }
+
+/* ---- The history of the finished hand */
+
+#history { /* between the buttons that can lie on the line above and below it */
+  grid-area: middle;
+  position: relative;
+  width: 25rem;
+  min-height: 0;
+  margin: 4.65rem 0 3.85rem calc(50% - 33rem);
+}
+.key { display: flex; justify-content: space-between; padding-bottom: .5rem; font-size: .8125rem; line-height: 1; }
+.key i { display: inline-block; width: .8rem; height: .8rem; margin-right: .25rem; vertical-align: -.08rem; }
+#history ol {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(2.2rem, 1fr) auto; /* street, move, bar, percentage */
+  column-gap: .35rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+#history ol::-webkit-scrollbar { display: none; } /* the same for older versions of Safari */
+#history li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  height: 1.2rem;
+  font-size: .9375rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+#history li.marked { background: #94bcda; }
+#history b { font-weight: 700; text-align: right; }
+#history li p { display: none; } /* only on a phone, see there */
+.bar { display: flex; gap: .12rem; height: .62rem; margin-bottom: .24rem; }
+.bar i { position: relative; flex-basis: 0; min-width: .12rem; }
+.made::after { /* the arrow */
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  border: solid transparent;
+  border-width: 0 .34rem .36rem;
+  border-bottom-color: var(--ink);
+  translate: -50%;
+}
+.more { position: absolute; top: 100%; right: 0; padding-inline: 0; font-size: .9375rem; }
+
+/* ---- Phones, and any window taller than wide: the same table from closer by. The bots stand
+   in a row along the far side, so their stacks compare like the bars of a chart, and the
+   history comes below the table. */
+
+@media (max-width: 960px), (max-aspect-ratio: 1/1) {
+  html { font-size: clamp(13px, min(4.1vw, 1.9svh), 24px); }
+  body { --chip: 1.85; --fifths: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+
+  #cloth {
+    grid-template:
+      "p1 p2 p3 p4 p5" 14rem
+      "middle middle middle middle middle" max(22.3rem, 100svh - 29.6rem)
+      "p0 p0 p0 p0 p0" 7.4rem
+      "moves moves moves moves moves" 5.2rem
+      "count count count count count" auto
+      "hint hint hint hint hint" auto
+      "history history history history history" auto
+      "print print print print print" auto / var(--fifths);
+    column-gap: .15rem;
+    height: auto;
+    min-height: 0;
+    padding: .8rem .5rem 0;
+  }
+
+  #middle { margin: 1.4rem 0; }
+  #middle > * { right: 0; left: 0; }
+  #board { top: 6rem; justify-content: center; gap: .35rem; width: auto; }
+  #board .card, .empty { width: 4.2rem; }
+  #pot { top: 12.5rem; bottom: auto; display: flex; justify-content: center; align-items: center; gap: .8rem; }
+  #pot b { font-size: 2.6rem; }
+  #message { top: 1.7rem; bottom: auto; width: auto; font-size: 1.1rem; text-align: center; }
+  #story { top: 12.3rem; width: auto; padding: 0 .4rem; font-size: .9375rem; text-align: center; }
+  #story a { display: inline-block; margin-top: .35rem; padding: .3rem; }
+  #print { grid-area: print; justify-self: center; width: 20rem; margin: 0; padding: 1rem 0; font-size: .8125rem; } /* below the first screen */
+  #print b { display: none; }
+  #print p + p { margin-top: 0; }
+
+  #count, #hint, .over #hint { position: static; max-width: none; padding: .2rem 1rem; font-size: .8125rem; text-align: center; }
+  #count { grid-area: count; }
+  #count:empty { display: none; }
+  #count .plain { display: inline; }
+  #hint { grid-area: hint; }
+
+  .seat.place-1, .seat.place-2, .seat.place-3, .seat.place-4, .seat.place-5 {
+    grid-template: "stack" 5.6rem "name" 1.35rem "trained" .95rem "said" 1.9rem "amount" 1.3rem "hand" 2.8rem / 1fr;
+    align-items: start;
+    justify-content: stretch;
+    justify-items: center;
+    text-align: center;
+  }
+  .seat:not(.place-0) .stack { align-self: end; }
+  .seat:not(.place-0) .hand { align-self: end; gap: .15rem; margin: 0; }
+  .name { font-size: 1.0625rem; }
+  .trained { font-size: .8125rem; line-height: 1; }
+  .seat:not(.place-0) .said { font-size: .74rem; line-height: 1.1; white-space: normal; }
+  .amount { font-size: 1.25rem; }
+  .hand > .card { width: 1.85rem; }
+  .hand > .face-down:last-child { margin-left: -.5rem; }
+
+  .seat.place-0 { scroll-margin-bottom: 5.2rem; grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
+  .place-0 .hand > .card { width: 5.1rem; }
+  .place-0 .name { font-size: 1.375rem; }
+  .place-0 .amount { font-size: 1.75rem; }
+  .place-0 .said { line-height: 1.1; white-space: normal; }
+
+  .bet { flex-direction: column; align-items: center; gap: .15rem; width: 20%; }
+  .bet > b { font-size: 1.0625rem; }
+  #middle .bet:not(.place-0) { top: 1.35rem; right: auto; bottom: auto; }
+  #middle .bet.place-1 { left: 0; }
+  #middle .bet.place-2 { left: 20%; }
+  #middle .bet.place-3 { left: 40%; }
+  #middle .bet.place-4 { left: 60%; }
+  #middle .bet.place-5 { left: 80%; }
+  #middle .bet.place-0 { right: 0; bottom: .55rem; left: auto; flex-direction: row; align-items: end; justify-content: center; gap: .4rem; width: 45%; }
+
+  .puck { width: 2.3rem; height: 2.3rem; box-shadow: 0 .15rem 0 #c3bfb2, .1rem .25rem 0 var(--shade); }
+  #action { box-shadow: 0 .15rem 0 #b98d0f, .1rem .25rem 0 var(--shade); }
+  #action { font-size: .56rem; }
+  .puck b { display: none; }
+  .puck i { display: block; font-size: 1.1rem; font-style: normal; }
+
+  #moves { gap: .35rem; padding-top: .5rem; }
+  .plaque { flex: 1; min-width: 0; height: 4rem; padding: .3rem .1rem; font-size: .9375rem; }
+  .plaque b { font-size: 1.375rem; }
+  .size { display: none; }
+  .verb::first-letter { text-decoration-line: none; text-transform: uppercase; }
+
+  #history { grid-area: history; width: auto; margin: 0; }
+  #history:not(:empty) { padding: 1.1rem .4rem .8rem; }
+  #history li { grid-template-rows: minmax(1.75rem, auto); height: auto; line-height: 1.15; white-space: normal; }
+  #history li.told p { display: block; grid-column: 2 / -1; padding-bottom: .5rem; text-wrap: balance; }
+  .key { padding-bottom: .7rem; font-size: .78rem; }
+  .bar { height: .85rem; }
+}

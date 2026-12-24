@@ -1,31 +1,50 @@
-"""Inference wrapper around a trained MaskablePPO policy.
-
-Shared by self-play opponents, the evaluation harness, and the web server so the
-exact same masked forward pass is used everywhere (no train/serve skew). Operates
-on the (obs, mask) interface: given a 54-dim observation and a boolean legal-action
-mask, return a single action id.
-"""
+"""A trained network as a player. Opponents in training, evaluation and the table all use it."""
 
 import numpy as np
+from sb3_contrib import MaskablePPO
+
+from .network import layers_of
 
 
 class PolicyAgent:
-    def __init__(self, model_or_policy, deterministic=False):
-        # Accept either a MaskablePPO model or its underlying policy module.
-        self.policy = getattr(model_or_policy, "policy", model_or_policy)
+    """Works out the moves of a network with NumPy instead of PyTorch.
+
+    In training the other five players think one at a time, several times for each move of the
+    learner. PyTorch needs far longer to get ready for a single question than to answer it.
+    """
+
+    def __init__(self, policy, deterministic=False, name="policy"):
+        self.layers = layers_of(policy)  # a copy, so the agent stays the same if training goes on
         self.deterministic = deterministic
+        self.name = name
+        self._rng = np.random.default_rng()
 
     @classmethod
-    def load(cls, path, deterministic=False, device="cpu"):
-        from sb3_contrib import MaskablePPO
-
-        model = MaskablePPO.load(path, device=device)
-        return cls(model, deterministic=deterministic)
+    def load(cls, path, deterministic=False):
+        model = MaskablePPO.load(path, device="cpu")
+        return cls(model.policy, deterministic=deterministic, name=training_age(model.num_timesteps))
 
     def act(self, obs, mask, rng=None):
-        obs = np.asarray(obs, dtype=np.float32)[None, :]
-        mask = np.asarray(mask, dtype=bool)[None, :]
-        action, _ = self.policy.predict(
-            obs, deterministic=self.deterministic, action_masks=mask
-        )
-        return int(action[0])
+        chances = self.probabilities(obs, mask)
+        if self.deterministic:
+            return int(chances.argmax())
+        return int((rng or self._rng).choice(len(chances), p=chances))
+
+    def probabilities(self, obs, mask):
+        """The chance the network gives each of the five actions. Illegal ones get zero."""
+        values = np.asarray(obs, dtype=np.float32)
+        for weights, biases in self.layers[:-1]:
+            values = np.tanh(weights @ values + biases)
+        weights, biases = self.layers[-1]
+        scores = np.where(mask, weights @ values + biases, -np.inf)
+        shares = np.exp(scores - scores.max())
+        return shares / shares.sum()
+
+
+def training_age(steps):
+    """Training steps as a short name: 3002368 becomes "3M"."""
+    if steps >= 999_500:
+        return f"{steps / 1_000_000:.2g}M"
+    if steps >= 1_000:
+        return f"{steps / 1_000:.0f}k"
+    return str(steps)

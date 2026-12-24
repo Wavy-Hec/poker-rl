@@ -1,197 +1,336 @@
-"use strict";
+// Draws the table from the state the server sends and answers with what you decide.
 
-const tableEl = document.getElementById("table");
-const boardEl = document.getElementById("board");
-const potEl = document.getElementById("pot");
-const stageEl = document.getElementById("stage");
-const resultEl = document.getElementById("result-banner");
-const handNoEl = document.getElementById("hand-no");
-const bankrollEl = document.getElementById("bankroll");
-const aiBadgeEl = document.getElementById("ai-badge");
-const statusEl = document.getElementById("status-line");
-const buttonsEl = document.getElementById("buttons");
-const nextHandBtn = document.getElementById("next-hand");
-const resetBankrollBtn = document.getElementById("reset-bankroll");
+import { connect, send } from "./connection.js";
+import { card, cardBack, cardDefs, cardName, smallCard } from "./cards.js";
+import * as chips from "./chips.js";
+import { layLine, phone, slide } from "./line.js";
+import { comeFrom, sendTo, turnOver } from "./motion.js";
 
-let ws = null;
-let numPlayers = 6;
-let renderedBoardCount = 0;  // for incremental, animated board dealing
-let currentHandNo = null;
+// The five moves, in the order of the server's action numbers. Your buttons, the bars in the
+// history and the key to those bars all use the same five looks.
+const MOVES = [
+  { look: "fold", name: "fold" },
+  { look: "call", name: "check/call" },
+  { look: "small", name: "small" },
+  { look: "big", name: "big" },
+  { look: "all-in", name: "all in" },
+];
+const STREETS = { preflop: "before the flop", flop: "on the flop", turn: "on the turn", river: "on the river" };
 
-// ---- layout: seats around an ellipse, human (seat 0) at the bottom ----
-function seatPositions(n) {
-  const cx = 50, cy = 50, rx = 47, ry = 46; // percentages
-  const pos = [];
-  for (let i = 0; i < n; i++) {
-    const theta = Math.PI / 2 + (i * 2 * Math.PI) / n; // start bottom, go clockwise
-    pos.push({ left: cx + rx * Math.cos(theta), top: cy + ry * Math.sin(theta) });
-  }
-  return pos;
+// The places around the table, clockwise from yours, that are used when fewer than six play.
+const PLACES = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
+
+const $ = (selector) => document.querySelector(selector);
+const seatOf = (i) => $(`#seat-${i}`);
+const betSpot = (i) => $(`#bet-${i}`);
+const percent = (share) => `${Math.round(share * 100)}%`;
+const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0]);
+
+let state;
+let offline = ""; // why there is no table right now
+let lines = []; // the history of the finished hand
+let actionAt = null; // the seat the TO ACT button is at
+let movesChanged = 0; // when your options were last redrawn
+
+// Rewrite an element only if its content changed, so that nothing flickers or loses focus.
+const shown = new WeakMap();
+function show(el, html) {
+  if (shown.get(el) === html) return false;
+  shown.set(el, html);
+  el.innerHTML = html;
+  return true;
 }
 
-// ---- card rendering ----
-function cardNode(card, small) {
-  const d = document.createElement("div");
-  d.className = "card" + (card.red ? " red" : "") + (small ? " small" : "");
-  d.innerHTML = `<span class="rank">${card.rank}</span><span class="suit">${card.symbol}</span>`;
-  return d;
+function update(next) {
+  const before = state;
+  const newTable = before?.seats.length !== next.seats.length;
+  const sameHand = !newTable && before.hand === next.hand;
+  state = next;
+  offline = "";
+  if (newTable) setPlaces(next.seats.length);
+  if (sameHand) moveChipsAway(before);
+  next.seats.forEach((seat, i) => drawSeat(seat, i, sameHand ? before.seats[i] : null));
+  drawMiddle(sameHand);
+  drawMoves();
+  if (newTable) layLine();
+  placeButtons(!newTable);
+  if (before && !sameHand) dealHands();
+  tellNews(sameHand ? before : null);
 }
-function backNode(small) {
-  const d = document.createElement("div");
-  d.className = "card back" + (small ? " small" : "");
-  return d;
+
+function setPlaces(count) {
+  document.querySelectorAll(".seat, .bet").forEach((el) => el.remove());
+  for (let i = 0; i < count; i++) {
+    const place = `place-${PLACES[count][i]}`;
+    $("#history").insertAdjacentHTML("beforebegin", `
+      <section id="seat-${i}" class="seat ${place}">
+        <div class="stack"></div><h2 class="name"></h2><p class="trained"></p>
+        <p class="said"></p><b class="amount"></b><div class="hand"></div>
+      </section>`);
+    $("#middle").insertAdjacentHTML("beforeend", `<div id="bet-${i}" class="bet ${place}"></div>`);
+  }
 }
 
-function clearSeats() {
-  tableEl.querySelectorAll(".seat").forEach((s) => s.remove());
+// ---- Seats
+
+function drawSeat(seat, i, before) {
+  const el = seatOf(i);
+  const you = i === state.you;
+  const onTheRight = PLACES[state.seats.length][i] >= 4;
+  const part = (name) => el.querySelector(`.${name}`);
+  el.classList.toggle("folded", seat.folded);
+  el.classList.toggle("won", Boolean(state.result?.winners.includes(i)));
+  show(part("name"), seat.name);
+  show(part("trained"), you ? "" : seat.trained === "random" ? "random" : `${seat.trained} steps`);
+  show(part("said"), seat.said || "");
+  show(part("amount"), String(seat.stack));
+  show(part("stack"), chips.stack(seat.stack, i, !onTheRight));
+  const turned = show(part("hand"), handOf(seat, you));
+  if (before && !before.cards && seat.cards && turned) turnOver([...part("hand").children]);
+
+  show(betSpot(i), seat.bet ? `${chips.bet(seat.bet, i)}<b>${seat.bet}</b>` : "");
+  if (before && seat.bet > before.bet) comeFrom(part("stack"), betSpot(i).querySelector(".chips"));
 }
 
-function render(state) {
-  numPlayers = state.num_players;
-  handNoEl.textContent = state.hand_no;
-  bankrollEl.textContent = state.bankroll_bb.toFixed(1);
+function handOf(seat, you) {
+  if (seat.cards) return seat.cards.map(you ? card : smallCard).join("");
+  return seat.folded ? "" : cardBack + cardBack;
+}
 
-  // board / pot / stage — deal new community cards incrementally so only the
-  // freshly revealed ones animate (not the whole board on every state update).
-  stageEl.textContent = state.stage || "";
-  potEl.textContent = "Pot: " + state.pot;
-  if (state.hand_no !== currentHandNo) {
-    currentHandNo = state.hand_no;
-    boardEl.innerHTML = "";
-    renderedBoardCount = 0;
+// ---- The middle
+
+function drawMiddle(sameHand) {
+  const { board, pot, collected, result, standing } = state;
+  const dealt = $("#board").querySelectorAll(".card").length;
+  const places = Array.from({ length: 5 }, (_, i) => (board[i] ? card(board[i]) : `<span class="empty"></span>`));
+  if (show($("#board"), places.join("")) && sameHand) {
+    turnOver([...$("#board").querySelectorAll(".card")].slice(dealt));
   }
-  for (let i = renderedBoardCount; i < state.board.length; i++) {
-    const node = cardNode(state.board[i], false);
-    node.classList.add("deal");
-    boardEl.appendChild(node);
+  show($("#pot"), result ? "" : `<span class="heap">${chips.pot(collected)}</span><b>Pot ${pot}</b>`);
+  show($("#message"), offline || (result?.text ?? ""));
+  $("#cloth").classList.toggle("over", Boolean(result));
+  drawHistory();
+
+  show($("#count"), standing && standing + (result ? ` <button class="plain" data-cmd="start_over">Start over</button>` : ""));
+  show($("#hint"), hint());
+}
+
+function hint() {
+  if (state.result) {
+    return "The bars show how often a bot makes each move there, the arrow what it did. Pick a line to see the numbers.";
   }
-  renderedBoardCount = state.board.length;
+  const untrained = state.seats.some((seat) => seat.trained === "random");
+  return untrained ? "No trained model was found, so the bots play at random." : "A step is one decision in training.";
+}
 
-  // result banner — name the winning hand when there's a showdown
-  const result = state.result;
-  if (state.hand_over && result) {
-    const wname = (s) => (s === state.human_seat ? "You" : "Bot " + s);
-    const winners = result.winners;
-    let handPart = "";
-    if (result.hand_names && winners.length && result.hand_names[winners[0]]) {
-      handPart = " with " + result.hand_names[winners[0]];
-    } else if (state.board.length < 5) {
-      handPart = " (uncontested)";
-    }
-    const youBb = result.payoffs_bb[state.human_seat];
-    const verb = winners.length > 1 || winners[0] === state.human_seat ? "win" : "wins";
-    resultEl.classList.remove("hidden");
-    resultEl.textContent =
-      `${winners.map(wname).join(", ")} ${verb}${handPart}  ·  You ${youBb >= 0 ? "+" : ""}${youBb} bb`;
-  } else {
-    resultEl.classList.add("hidden");
+// Bets go into the pot when the next street is dealt, and all of it to the winner at the end.
+function moveChipsAway(before) {
+  const won = state.result && !before.result;
+  if (!won && state.collected === before.collected) return;
+  const goals = won ? state.result.winners.map((i) => seatOf(i).querySelector(".stack")) : [$("#pot .heap")];
+  const moving = [...document.querySelectorAll(won ? "#middle .chips" : ".bet .chips")];
+  goals.forEach((goal) => moving.forEach((el) => sendTo(goal, el)));
+}
+
+function dealHands() {
+  state.seats.forEach((_, i) => comeFrom($("#dealer"), seatOf(i).querySelector(".hand"), 260 + 40 * i));
+}
+
+// ---- The history of the finished hand: every move, and how often a bot makes each move there
+
+function drawHistory() {
+  lines = state.result ? linesOf(state.log) : [];
+  const key = MOVES.map(({ look, name }) => `<span><i class="${look}"></i>${name}</span>`);
+  const changed = show($("#history"), lines.length
+    ? `<p class="key">${key.join("")}</p><ol>${lines.map(row).join("")}</ol><button class="plain more"></button>` : "");
+  // On a phone the list is below the table, under the hint.
+  show($("#story"), lines.length ? `<p></p><a href="#hint">See every move</a>` : "");
+  if (!changed) return; // so a line that is open stays open
+  if (lines.length) tell(null);
+  fitHistory();
+}
+
+// Up to three bots share a line if they do the same one after the other with the same chances.
+function linesOf(log) {
+  const lines = [];
+  for (const { seat, said, street, action, to_call, chances } of log) {
+    const last = lines.at(-1);
+    const same = chances && last?.chances && `${last.chances.map(percent)}` === `${chances.map(percent)}`;
+    if (same && last.said === said && last.street === street && last.seats.length < 3) last.seats.push(seat);
+    else lines.push({ seats: [seat], said, street, action, to_call, chances });
   }
+  return lines;
+}
 
-  // seats
-  clearSeats();
-  const pos = seatPositions(numPlayers);
-  state.players.forEach((p) => {
-    const seat = document.createElement("div");
-    seat.className = "seat" + (p.is_human ? " human" : "") +
-      (p.is_current ? " current" : "") + (p.folded ? " folded" : "");
-    seat.style.left = pos[p.seat].left + "%";
-    seat.style.top = pos[p.seat].top + "%";
+function row({ seats, said, street, action, chances }, n) {
+  const bar = chances?.map((share, m) => (share >= 0.01 || m === action)
+    && `<i class="${MOVES[m].look} ${m === action ? "made" : ""}" style="flex-grow: ${share}"></i>`);
+  const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
+  return `<li data-line="${n}">
+    <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
+    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${percent(chances[action])}</b>
+      <p>${habits(lines[n])}</p>` : ""}</li>`;
+}
 
-    // hole cards
-    const cards = document.createElement("div");
-    cards.className = "holecards";
-    const revealed = result && result.revealed ? result.revealed[p.seat] : null;
-    if (p.is_human) {
-      state.human_cards.forEach((c) => cards.appendChild(cardNode(c, true)));
-    } else if (revealed) {
-      revealed.forEach((c) => cards.appendChild(cardNode(c, true)));
-    } else if (!p.folded) {
-      cards.appendChild(backNode(true));
-      cards.appendChild(backNode(true));
-    }
+// "Seat 2", or "Seats 2, 3 and 4"
+function who(seats) {
+  const names = seats.map((i) => state.seats[i].name);
+  return names.length > 1 ? `Seats ${listed(names.map((name) => name.replace("Seat ", "")))}` : names[0];
+}
 
-    const name = p.is_human ? "You" : "Bot " + p.seat;
-    const dealer = p.is_button ? '<span class="badge-d">D</span>' : "";
-    const winTag = result && result.winners.includes(p.seat)
-      ? '<div class="winner-tag">▲ won</div>' : "";
-    const betCls = p.bet > 0 ? "bet" : "bet empty";
+// "In that spot it folds 6% of the time, calls 52% and raises big 42%."
+function habits({ seats, street, to_call, chances }) {
+  const bets = to_call || street === "preflop" ? "raises" : "bets";
+  const verbs = ["folds", to_call ? "calls" : "checks", `${bets} small`, `${bets} big`, "goes all in"];
+  const often = verbs.map((verb, m) => `${verb} ${percent(chances[m])}`).filter((habit) => !habit.endsWith(" 0%"));
+  often[0] += " of the time";
+  return `In that spot ${seats.length > 1 ? "each" : "it"} ${listed(often)}.`;
+}
 
-    const plate = document.createElement("div");
-    plate.className = "nameplate";
-    plate.innerHTML =
-      `<div class="pname">${name}${dealer}</div>` +
-      `<div class="stack">${p.stack} chips</div>` +
-      `<div class="${betCls}">bet ${p.bet}</div>` + winTag;
+// "Seat 5 folded before the flop. In that spot it folds ..."
+const explain = (line) => `${who(line.seats)} ${line.said} ${STREETS[line.street]}. ${habits(line)}`;
 
-    seat.appendChild(cards);
-    seat.appendChild(plate);
-    if (p.last_action) {
-      const la = document.createElement("div");
-      la.className = "last-act";
-      la.textContent = p.last_action;
-      seat.appendChild(la);
-    }
-    tableEl.appendChild(seat);
+// The sentence under the board is about the least likely move, or about the line you pick. On a
+// phone the board is out of sight by then, so the sentence also opens in the line itself.
+function tell(pointedAt) {
+  const chanceOf = ({ chances, action }) => chances[action];
+  const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
+  const surprise = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
+  $("#story p").textContent = pointedAt ? explain(pointedAt) : surprise;
+  document.querySelectorAll("#history li").forEach((el, n) => {
+    el.classList.toggle("marked", lines[n] === (pointedAt ?? least));
+    el.classList.toggle("told", lines[n] === pointedAt);
   });
-
-  // action area
-  buttonsEl.innerHTML = "";
-  if (state.awaiting_human) {
-    statusEl.textContent = "Your turn to act.";
-    nextHandBtn.classList.add("hidden");
-    state.legal_actions.forEach((a) => {
-      const b = document.createElement("button");
-      b.className = "act" + (a.id === 0 ? " fold" : "");
-      b.textContent = a.label;
-      b.onclick = () => {
-        disableButtons();
-        send({ action: a.id });
-      };
-      buttonsEl.appendChild(b);
-    });
-  } else if (state.hand_over) {
-    statusEl.textContent = "Hand complete.";
-    nextHandBtn.classList.remove("hidden");
-  } else {
-    const who = state.current === null ? "" : "Bot " + state.current;
-    statusEl.textContent = who ? `${who} is thinking…` : "…";
-    nextHandBtn.classList.add("hidden");
-  }
 }
 
-function disableButtons() {
-  buttonsEl.querySelectorAll("button").forEach((b) => (b.disabled = true));
+// Where the list has no room for every line it ends on a whole one and says how many are left.
+function fitHistory() {
+  const list = $("#history ol"), more = $("#history .more");
+  if (!list) return;
+  const { height } = list.firstElementChild.getBoundingClientRect();
+  const room = Math.floor(($("#history").clientHeight - list.offsetTop) / height);
+  const tooLong = !phone.matches && lines.length > room;
+  list.style.height = tooLong ? `${room * height}px` : "";
+  const left = Math.round((list.scrollHeight - list.clientHeight - list.scrollTop) / height);
+  more.hidden = !tooLong;
+  more.textContent = left ? `${left} more` : "Back to the start";
 }
 
-function send(obj) {
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+$("#history").addEventListener("scroll", fitHistory, true);
+$("#history").addEventListener("click", (event) => {
+  const list = $("#history ol");
+  if (event.target.closest(".more")) list.scrollTop = list.scrollTop + list.clientHeight < list.scrollHeight ? list.scrollHeight : 0;
+});
+
+// With a mouse it is enough to point at a line. On a phone it takes a tap, because a line that
+// opens moves the ones below it.
+for (const type of ["pointerover", "pointerleave", "click"]) {
+  $("#history").addEventListener(type, (event) => {
+    if (phone.matches && type !== "click") return;
+    const line = lines[event.target.closest("[data-line]")?.dataset.line];
+    if (lines.length) tell(line?.chances ? line : null);
+  });
 }
 
-function connect() {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => (statusEl.textContent = "Connected. Dealing…");
-  ws.onmessage = (ev) => {
-    const state = JSON.parse(ev.data);
-    if (state.type === "state") render(state);
-  };
-  ws.onclose = () => {
-    statusEl.textContent = "Disconnected. Reconnecting…";
-    setTimeout(connect, 1500);
-  };
-}
+// ---- The DEALER and TO ACT buttons
 
-nextHandBtn.onclick = () => {
-  nextHandBtn.classList.add("hidden");
-  send({ cmd: "new_hand" });
+// Both belong in front of a player's name.
+const inFrontOf = (i) => {
+  const name = seatOf(i).querySelector(".name").getBoundingClientRect();
+  return { x: name.left + name.width / 2, farSide: name.top < $("#middle").getBoundingClientRect().top };
 };
-resetBankrollBtn.onclick = () => send({ cmd: "reset_bankroll" });
 
-fetch("/api/info")
-  .then((r) => r.json())
-  .then((info) => {
-    aiBadgeEl.textContent = "AI: " + (info.ai === "policy" ? "trained PPO" : "random (untrained)");
-  })
-  .catch(() => {});
+function placeButtons(animated) {
+  const { result, seats, button } = state;
+  const marked = result ? result.winners : seats.flatMap((seat, i) => (seat.turn ? [i] : []));
+  if (marked.length === 1) actionAt = marked[0];
+  show($("#action"), result ? "WON" : "TO<br>ACT");
+  $("#dealer").hidden = false; // before it is measured
 
-connect();
+  const aside = actionAt === button && marked.length < 2 ? $("#dealer").offsetWidth / 2 : 0;
+  const dealer = inFrontOf(button);
+  slide($("#dealer"), dealer.x - aside, dealer.farSide, animated);
+  const nobody = actionAt === null || marked.length > 1; // before the first move, or in a split
+  $("#action").hidden = nobody;
+  if (nobody) return;
+  const action = inFrontOf(actionAt);
+  slide($("#action"), action.x + aside, action.farSide, animated);
+}
+
+// ---- What you can do. The first letter on a button is also its key.
+
+function drawMoves() {
+  if (!show($("#moves"), moves())) return;
+  movesChanged = performance.now();
+  findYourCards();
+}
+
+// In a short window your cards may be out of sight when you have to decide.
+function findYourCards() {
+  if (state?.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
+}
+
+function moves() {
+  const { choices, result, seats, you } = state;
+  if (offline) return "";
+  if (result) return plaque("call", "data-cmd=new_hand", "Next hand");
+  if (!choices.length && seats[you].folded) return plaque("call", "data-cmd=skip", "Skip to the end");
+  return choices.map(({ id, verb, amount, label }) =>
+    plaque(MOVES[id].look, `data-move=${id} aria-label="${label}"`, verb, amount)).join("");
+}
+
+// A phone leaves out the words "small" and "big", and "to" is printed small.
+function plaque(look, attributes, verb, amount = "") {
+  const words = verb.replace(/^(Small|Big) /, `<span class="size">$&</span>`);
+  return `<button class="plaque ${look}" ${attributes} aria-keyshortcuts="${verb[0].toLowerCase()}">
+    <span class="verb">${words}</span>${amount && `<b>${amount.replace("to", "<small>to</small>")}</b>`}</button>`;
+}
+
+$("#cloth").addEventListener("click", (event) => {
+  const { move, cmd } = event.target.closest("button")?.dataset ?? {};
+  // The second click of a double click would answer a question that nobody has read yet.
+  if (performance.now() - movesChanged < 350) return;
+  if (move) send({ action: Number(move), decision: state.decision });
+  if (cmd) send({ cmd });
+});
+
+addEventListener("keydown", (event) => {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  $(`#moves [aria-keyshortcuts="${CSS.escape(event.key.toLowerCase())}"]`)?.click();
+});
+
+// ---- For screen readers: what happened since the state before
+
+function tellNews(before) {
+  const seen = before?.log.length ?? 0, dealt = state.board.slice(before?.board.length ?? 0);
+  const news = state.log.slice(seen).map((entry) => `${state.seats[entry.seat].name} ${entry.said}.`);
+  if (dealt.length) news.push(`On the board: ${dealt.map(cardName).join(", ")}.`);
+  if (state.result) news.push(state.result.text);
+  if (state.choices.length) news.push(state.to_call ? `Your turn, ${state.to_call} to call.` : "Your turn.");
+  $("#news").textContent = news.join(" ");
+}
+
+// ---- Start
+
+function redraw() {
+  if (!state) return;
+  state.seats.forEach((seat, i) => drawSeat(seat, i, null));
+  drawMiddle(false);
+  drawMoves();
+  fitHistory();
+  layLine();
+  placeButtons(false);
+}
+
+function lost(why) {
+  offline = why;
+  redraw();
+  show($("#message"), why); // also when there is no table to redraw yet
+  $("#news").textContent = why;
+}
+
+document.body.insertAdjacentHTML("afterbegin", `<svg id="drawn-once" aria-hidden="true"><defs>${chips.chipDefs}${cardDefs}</defs></svg>`);
+addEventListener("resize", redraw);
+matchMedia("(orientation: portrait)").addEventListener("change", findYourCards); // you turned the phone
+document.fonts.load("600 16px Besley").then(redraw, () => {}); // names are wider or narrower in it
+connect(update, lost);

@@ -1,51 +1,44 @@
-"""Training hyperparameters / run settings.
-
-Defaults target full 6-max self-play. The `smoke()` preset is a fast 2-player run
-used to validate the pipeline (masks work, it beats random) before committing to a
-long run. All values are plain fields so they can be overridden from the CLI.
-"""
+"""Settings for a training run. The defaults are the full 6-max run."""
 
 from dataclasses import dataclass, field, asdict
 
 
 @dataclass
 class TrainConfig:
-    # --- game ---
     num_players: int = 6
 
-    # --- run length / parallelism ---
-    total_timesteps: int = 12_000_000
-    n_envs: int = 16                # DummyVecEnv copies (in-process; shared opponent pool)
+    total_timesteps: int = 3_000_000  # in two test runs the last million hardly made a difference
+    n_envs: int = 16                # tables played side by side in one process
     seed: int = 0
-    device: str = "auto"            # "cuda" on a GPU node, "cpu" otherwise
+    device: str = "auto"            # GPU if there is one
 
-    # --- PPO ---
-    n_steps: int = 512              # per env; rollout = n_envs * n_steps
+    # PPO
+    n_steps: int = 512              # decisions per table between updates
     batch_size: int = 2048
     n_epochs: int = 4
     learning_rate: float = 3e-4
     gamma: float = 0.99
     gae_lambda: float = 0.95
     clip_range: float = 0.2
-    ent_coef: float = 0.01          # FINAL entropy bonus; annealed down from ent_coef_start
-    ent_coef_start: float = 0.03    # high early entropy guards against fold-everything collapse
+    ent_coef: float = 0.01          # entropy bonus at the end of the run
+    ent_coef_start: float = 0.03    # and at the start, high so it does not settle on folding
     vf_coef: float = 0.5
     max_grad_norm: float = 0.5
     net_arch: list = field(default_factory=lambda: [512, 512])
 
-    # --- self-play opponent pool ---
-    snapshot_every: int = 200_000   # timesteps between freezing a new snapshot
-    pool_max_snapshots: int = 16    # keep a long memory so old styles aren't forgotten
-    pool_latest_prob: float = 0.5   # P(opponent = newest snapshot) vs an older one
-    pool_random_prob: float = 0.2   # P(seat plays random even with snapshots) — punishes passivity
+    # Opponents
+    snapshot_every: int = 200_000   # steps between freezing a copy of the learner
+    pool_max_snapshots: int = 16    # copies to keep
+    pool_latest_prob: float = 0.5   # chance to take the newest copy, otherwise any of them
+    pool_random_prob: float = 0.2   # chance that a seat plays at random instead
 
-    # --- evaluation ---
-    eval_every: int = 100_000       # timesteps between eval rollouts
-    eval_episodes: int = 2_000      # hands per vs-random eval (logged only, not model selection)
-    baseline_eval_episodes: int = 2_000  # hands per vs-frozen-self eval (selects best_model)
-    checkpoint_every: int = 1_000_000    # timesteps between on-disk checkpoints
+    # Evaluation
+    eval_every: int = 100_000            # steps between evaluations
+    eval_episodes: int = 2_000           # hands against random players, only logged
+    baseline_eval_episodes: int = 2_000  # hands against the frozen copy, picks best_model
+    early_checkpoint_every: int = 100_000  # steps between saved versions in the first million
+    checkpoint_every: int = 1_000_000      # and after that
 
-    # --- io ---
     save_dir: str = "models"
     run_name: str = "nlhe_6max_v2"
     tensorboard_log: str = "models/tb"
@@ -55,7 +48,7 @@ class TrainConfig:
 
 
 def smoke() -> "TrainConfig":
-    """Fast sanity-check preset: 2-player, short, frequent snapshots."""
+    """A two-player run of about a minute, to check that everything works."""
     return TrainConfig(
         num_players=2,
         total_timesteps=60_000,
@@ -66,6 +59,6 @@ def smoke() -> "TrainConfig":
         eval_every=15_000,
         eval_episodes=1_000,
         baseline_eval_episodes=200,
-        checkpoint_every=15_000,
+        early_checkpoint_every=15_000,
         run_name="nlhe_smoke_2p",
     )

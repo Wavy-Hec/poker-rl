@@ -1,44 +1,41 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Poker RL — Play the Agent</title>
-  <link rel="stylesheet" href="/static/table.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poker RL</title>
+  <meta name="description" content="Play six-handed no-limit hold'em against bots that learned by playing themselves, and see how likely each of their moves was.">
+  <meta property="og:title" content="Poker RL">
+  <meta property="og:description" content="Play six-handed no-limit hold'em against bots that learned by playing themselves, and see how likely each of their moves was.">
+  <meta property="og:image" content="https://wavy-hec.github.io/poker-rl/static/preview.png">
+  <link rel="icon" href="static/chip.svg">
+  <link rel="preload" href="static/fonts/besley-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- v=2 because browsers may still hold the files of the first version under the same names -->
+  <link rel="stylesheet" href="static/table.css?v=2">
+  <script type="module" src="static/table.js?v=2"></script>
 </head>
 <body>
-  <header>
-    <h1>♠ Poker RL <span class="subtitle">6-max No-Limit Hold'em · PPO self-play</span></h1>
-    <div class="stats">
-      <span>Hand <b id="hand-no">–</b></span>
-      <span>Bankroll <b id="bankroll">0.0</b> bb</span>
-      <span class="ai-badge" id="ai-badge">AI: …</span>
-      <button id="reset-bankroll" class="mini">reset bankroll</button>
+  <!-- table.js adds a seat, and a place for its bet, for everyone who plays -->
+  <main id="cloth">
+    <svg id="line" aria-hidden="true"></svg>
+    <section id="middle" aria-label="The middle of the table">
+      <div id="pot"></div>
+      <div id="board"></div>
+      <h1 id="message">The bots are on their way.</h1>
+      <div id="story"></div>
+    </section>
+    <section id="history" aria-label="How the hand went"></section>
+    <div id="print">
+      <b>Poker<br>RL</b>
+      <p>No-limit hold’em, no&nbsp;minimum raise.</p>
+      <p>Blinds 1 and 2, 100&nbsp;chips each.</p>
     </div>
-  </header>
-
-  <main>
-    <div id="table">
-      <div id="board-area">
-        <div id="stage">–</div>
-        <div id="pot">Pot: 0</div>
-        <div id="board"></div>
-        <div id="result-banner" class="hidden"></div>
-      </div>
-      <!-- seats injected by JS -->
-    </div>
-
-    <div id="action-bar">
-      <div id="status-line">Connecting…</div>
-      <div id="buttons"></div>
-      <button id="next-hand" class="primary hidden">Next hand ▶</button>
-    </div>
+    <section id="moves" aria-label="Your options"></section>
+    <p id="count"></p>
+    <p id="hint"></p>
+    <div id="dealer" class="puck" role="img" aria-label="dealer button" hidden><b>DEALER</b><i>D</i></div>
+    <div id="action" class="puck" aria-hidden="true" hidden></div>
   </main>
-
-  <footer>
-    <span>Discretized bets (½-pot / pot / all-in). Self-play PPO — fun, not GTO-optimal.</span>
-  </footer>
-
-  <script src="/static/table.js"></script>
+  <p id="news" aria-live="polite"></p>
 </body>
 </html>

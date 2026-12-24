@@ -1,0 +1,63 @@
+"""Which checkpoints get a seat."""
+
+import pytest
+from sb3_contrib import MaskablePPO
+
+from poker_rl.env import NLHESelfPlayEnv, OpponentPool
+from server.lineup import find_checkpoints, training_steps
+
+
+@pytest.fixture(scope="module")
+def save():
+    env = NLHESelfPlayEnv(OpponentPool(seed=0), num_players=2, seed=0)
+    model = MaskablePPO("MlpPolicy", env, seed=0, device="cpu", policy_kwargs={"net_arch": [8]})
+
+    def _save(path, steps):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        model.num_timesteps = steps
+        model.save(path)
+
+    return _save
+
+
+def ages(paths):
+    return [training_steps(path) for path in paths]
+
+
+def test_no_checkpoints_means_nobody_to_seat(tmp_path):
+    assert find_checkpoints(tmp_path, seats=5) == []
+
+
+def test_the_released_pair_sits_youngest_first(tmp_path, save):
+    save(tmp_path / "nlhe_6max_final.zip", 3_000_000)
+    save(tmp_path / "nlhe_6max" / "best_model.zip", 150_000)
+    assert ages(find_checkpoints(tmp_path, seats=5)) == [150_000, 3_000_000]
+
+
+def test_a_single_seat_goes_to_the_most_trained(tmp_path, save):
+    save(tmp_path / "nlhe_6max_final.zip", 3_000_000)
+    save(tmp_path / "nlhe_6max" / "best_model.zip", 150_000)
+    assert ages(find_checkpoints(tmp_path, seats=1)) == [3_000_000]
+
+
+def test_a_broken_file_is_named_and_left_out(tmp_path, save, capsys):
+    save(tmp_path / "nlhe_6max_final.zip", 3_000_000)
+    (tmp_path / "half_a_download.zip").write_bytes(b"PK")
+    assert ages(find_checkpoints(tmp_path, seats=5)) == [3_000_000]
+    assert "half_a_download.zip" in capsys.readouterr().out
+
+
+def test_a_long_run_is_spread_from_its_start_to_its_end(tmp_path, save):
+    for million in range(1, 13):
+        save(tmp_path / "v2" / "ckpts" / f"step_{million}.zip", million * 1_000_000)
+    picked = [steps // 1_000_000 for steps in ages(find_checkpoints(tmp_path, seats=5))]
+    assert picked == [1, 4, 7, 9, 12]
+
+
+def test_the_most_trained_run_wins_and_runs_are_not_mixed(tmp_path, save):
+    save(tmp_path / "smoke" / "best_model.zip", 60_000)
+    save(tmp_path / "nlhe_6max" / "best_model.zip", 150_000)
+    save(tmp_path / "nlhe_6max_final.zip", 3_000_000)
+    save(tmp_path / "nlhe_6max_v2" / "best_model.zip", 9_000_000)
+    save(tmp_path / "nlhe_6max_v2_final.zip", 12_000_000)
+    assert ages(find_checkpoints(tmp_path, seats=5)) == [9_000_000, 12_000_000]
