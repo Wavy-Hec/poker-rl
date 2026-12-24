@@ -13,7 +13,9 @@
   <link rel="preload" href="static/fonts/besley-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <!-- v=2 because browsers may still hold the files of the first version under the same names -->
   <link rel="stylesheet" href="static/table.css?v=2">
-  <script type="module" src="static/table.js?v=2"></script>
+  <!-- onerror is also for the files that table.js imports. Without one of them the page would wait forever. -->
+  <script type="module" src="static/table.js?v=2"
+    onerror="document.querySelector('#message').textContent = 'Something didn’t load. Please reload the page.'"></script>
 </head>
 <body>
   <!-- table.js adds a seat, and a place for its bet, for everyone who plays -->

@@ -102,6 +102,12 @@ def test_trouble_with_the_saved_hand_does_not_stop_the_game(page, trouble):
     play_until(page, "Next hand")
 
 
+def test_the_page_says_so_when_a_part_of_it_is_missing(page):
+    page.route("**/chips.js", lambda route: route.fulfill(status=403))
+    page.reload()
+    page.wait_for_selector("text=Please reload the page.", timeout=10_000)
+
+
 def test_a_move_for_an_earlier_decision_does_not_count(page):
     play_until(page, "All in")
     before = page.evaluate(LOOK)
