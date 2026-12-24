@@ -104,7 +104,10 @@ def exported(tmp_path, monkeypatch):
         paths.append(tmp_path / f"{seed}.zip")
         model.save(paths[-1])
     export_bots.export(paths)
-    return tmp_path, [PolicyAgent.load(path) for path in paths]
+    agents = [PolicyAgent.load(path) for path in paths]
+    for agent in agents:  # rounded like the exported numbers
+        agent.layers = [[part.astype("f2").astype("f4") for part in layer] for layer in agent.layers]
+    return tmp_path, agents
 
 
 def test_both_are_exported_even_if_they_are_the_same_age(exported):
@@ -157,7 +160,7 @@ def test_the_bots_on_the_site_are_complete():
     for bot in bots:
         sizes = zip(bot["layers"], bot["layers"][1:])
         numbers = sum(before * after + after for before, after in sizes)
-        assert (ROOT / "web" / "bots" / bot["file"]).stat().st_size == 4 * numbers
+        assert (ROOT / "web" / "bots" / bot["file"]).stat().st_size == 2 * numbers
 
 
 @pytest.mark.parametrize("count", [0, 6])

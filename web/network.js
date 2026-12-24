@@ -9,9 +9,16 @@ export async function loadBots() {
   };
   const list = await (await read("bots.json")).json();
   return Promise.all(list.map(async ({ name, file, layers }) => {
-    const numbers = new Float32Array(await (await read(file)).arrayBuffer());
+    const numbers = Float32Array.from(new Uint16Array(await (await read(file)).arrayBuffer()), unpack);
     return { name, chances: (sees, legal) => think(numbers, layers, sees, legal) };
   }));
+}
+
+// A number is stored in 16 bits: its sign, 5 bits for the power of two and 10 for the digits.
+function unpack(bits) {
+  const power = (bits >> 10) & 31, digits = (bits & 1023) / 1024;
+  const size = power ? (1 + digits) * 2 ** (power - 15) : digits * 2 ** -14; // too small for a power of its own
+  return bits >> 15 ? -size : size;
 }
 
 // The chance the network gives each move. Every layer multiplies what comes in by its weights and
