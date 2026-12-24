@@ -47,7 +47,7 @@ def test_mask_only_allows_legal_actions():
 
 def test_only_a_hand_made_with_your_own_cards_counts():
     assert made_hand(["SA", "HA"], ["DK", "C7", "H2"]) == 0.25  # a pair
-    assert made_hand(["H7", "D2"], ["SA", "HA", "CK"]) == 0  # the same five cards, but everyone has this pair
+    assert made_hand(["C7", "H2"], ["SA", "HA", "DK"]) == 0  # the same five cards, but everyone has this pair
     assert made_hand(["S2", "S7"], ["S9", "SJ", "S4"]) == 1.25  # a flush
 
 

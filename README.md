@@ -113,7 +113,7 @@ How much does a bot give away to someone who knows its weaknesses?
 python -m poker_rl.eval.exploit --model models/nlhe_6max_final.zip
 ```
 
-This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released bots it wins about 2 big blinds a hand (3M) and about 5 (150k).
+This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released 3M bot it wins about 4 big blinds a hand.
 
 ## Code
 
