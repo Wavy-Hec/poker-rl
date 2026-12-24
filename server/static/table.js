@@ -44,7 +44,8 @@ function show(el, html) {
 function update(next) {
   const before = state;
   const newTable = before?.seats.length !== next.seats.length;
-  const sameHand = !newTable && before.hand === next.hand;
+  // "Start over" counts from 1 again, so a new hand can have the same number as the one before.
+  const sameHand = !newTable && before.hand === next.hand && !(before.result && !next.result);
   state = next;
   offline = "";
   if (newTable) setPlaces(next.seats.length);

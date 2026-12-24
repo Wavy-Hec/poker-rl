@@ -81,6 +81,16 @@ def test_the_count_is_the_sum_of_the_hands(page):
     assert "After" not in page.inner_text("#count") or "After 1 hand " in page.inner_text("#count")
 
 
+def test_cards_are_dealt_after_starting_over(page):
+    page.emulate_media(reduced_motion="no-preference")
+    play_until(page, "Next hand")
+    dealt = page.evaluate("""() => {
+        document.querySelector("[data-cmd=start_over]").click();
+        return document.getAnimations().filter(({ effect }) => effect.target.matches(".hand")).length;
+    }""")
+    assert dealt == 6
+
+
 @pytest.mark.parametrize("trouble", [
     "Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('blocked'); } })",
     "sessionStorage['poker-rl'] = '{\"hand\": 3}'",
