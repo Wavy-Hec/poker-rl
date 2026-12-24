@@ -12,7 +12,7 @@
   --print: #5a8ab0;  /* the name printed on it */
   --shade: #5c8db3;  /* the cloth right beside something that lies on it */
   --ink: #14191f;
-  --faded: #1f3f58;  /* names of players who are out of the hand */
+  --faded: #1f3f58;  /* the finer print on it, and players who are out of the hand */
   --stock: #fdfcf8;
   --red: #c4212f;
   --fold: #3a6a93;
@@ -70,7 +70,7 @@ body {
 }
 
 #line { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; } /* under everything */
-#line path { fill: none; stroke: var(--ink); stroke-width: .3125rem; }
+#line path { fill: none; stroke: var(--faded); stroke-width: .3125rem; }
 
 #middle {
   --board: calc(50% - 6.4rem); /* where the board starts, a little right of the centre */
@@ -83,7 +83,7 @@ body {
 
 #board { top: calc(50% - 3.8rem); left: var(--board); display: flex; justify-content: space-between; width: 29.5rem; }
 #board .card, .empty { width: 5.4rem; }
-.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--ink); border-radius: .38rem; }
+.empty { aspect-ratio: 5 / 7; border: .125rem solid var(--faded); border-radius: .38rem; opacity: .5; }
 
 #pot { right: calc(100% - var(--board) + 2rem); bottom: calc(50% - 3.7rem); display: grid; justify-items: end; gap: .9rem; }
 #pot b { font-size: 3rem; font-weight: 800; line-height: .75; }
@@ -149,6 +149,7 @@ body {
 .hand { grid-area: hand; display: flex; gap: .3rem; }
 .hand > .card { width: 3rem; }
 .place-0 .hand > .card { width: 6.5rem; }
+.place-0 .name { grid-area: trained; } /* yours has no training time, so your name takes that row */
 .place-1 .hand, .place-5 .hand { align-self: start; margin-top: .7rem; } /* near the line, like the others */
 .won .said { font-weight: 800; }
 
@@ -322,6 +323,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   line-height: 1;
   white-space: nowrap;
 }
+#history li > span:first-child { padding-right: .5rem; } /* the street, apart from the move */
 #history li.marked { background: #94bcda; }
 #history b { font-weight: 700; text-align: right; }
 #history li p { display: none; } /* only on a phone, see there */
@@ -401,7 +403,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 
   .seat.place-0 { scroll-margin-bottom: 5.2rem; grid-template-columns: 4rem 6rem auto; justify-content: space-between; column-gap: .4rem; }
   .place-0 .hand > .card { width: 5.1rem; }
-  .place-0 .name { font-size: 1.375rem; }
+  .place-0 .name { grid-area: name; font-size: 1.375rem; } /* what you did can take two rows here */
   .place-0 .amount { font-size: 1.75rem; }
   .place-0 .said { line-height: 1.1; white-space: normal; }
 

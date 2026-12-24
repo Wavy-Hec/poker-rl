@@ -97,7 +97,7 @@ function corners([suit, rank]) {
 function middle([suit, rank]) {
   if (rank === "A") return ace(suit);
   if (COURTS[rank]) return court(rank);
-  return PIPS[rank].map(([column, row]) => pip(suit, 35 + 15 * column, 24 + 92 * row, 17.5, row > 0.5)).join("");
+  return PIPS[rank].map(([column, row]) => pip(suit, 35 + 15 * column, 24 + 92 * row, 16, row > 0.5)).join("");
 }
 
 // The figures are drawn around x = 64 and a little too wide, so they are moved and narrowed.

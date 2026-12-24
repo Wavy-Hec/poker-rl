@@ -118,10 +118,11 @@ function drawMiddle(sameHand) {
 
 function hint() {
   if (state.result) {
-    return "The bars show how often a bot makes each move there, the arrow what it did. Pick a line to see the numbers.";
+    return "The bars show how likely each move was. The arrow and number mark the bot’s choice. Pick a line for the rest.";
   }
   const untrained = state.seats.some((seat) => seat.trained === "random");
-  return untrained ? "No trained model was found, so the bots play at random." : "A step is one decision in training.";
+  return untrained ? "No trained model was found, so the bots play at random."
+    : "The bots learned by playing themselves. A step is one decision in training.";
 }
 
 // Bets go into the pot when the next street is dealt, and all of it to the winner at the end.
@@ -197,7 +198,7 @@ const explain = (line) => `${who(line.seats)} ${line.said} ${STREETS[line.street
 function tellStory(pointedAt) {
   const chanceOf = ({ chances, action }) => chances[action];
   const [least] = lines.filter((line) => line.chances).sort((a, b) => chanceOf(a) - chanceOf(b));
-  const surprise = least && chanceOf(least) < 0.9 ? `Least likely: ${explain(least)}` : "";
+  const surprise = least && chanceOf(least) < 0.9 ? `Least likely move: ${explain(least)}` : "";
   $("#story p").textContent = pointedAt ? explain(pointedAt) : surprise;
   document.querySelectorAll("#history li").forEach((el, n) => {
     el.classList.toggle("marked", lines[n] === (pointedAt ?? least));
