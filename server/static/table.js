@@ -51,7 +51,7 @@ function update(next) {
   offline = "";
   if (newTable) setPlaces(next.seats.length);
   if (sameHand) moveChipsAway(before);
-  else $("#board").scrollIntoView({ block: "nearest", behavior: "instant" }); // you may still be at the history
+  else if (before) backToTheTable(); // you may still be at the history
   next.seats.forEach((seat, i) => drawSeat(seat, i, sameHand ? before.seats[i] : null));
   drawMiddle(sameHand);
   drawMoves();
@@ -281,6 +281,11 @@ function scrollToYourCards() {
   if (state?.choices.length) seatOf(state.you).scrollIntoView({ block: "nearest" });
 }
 
+// To the highest place on the page where you see your cards. If the whole table fits, that is the top.
+function backToTheTable() {
+  seatOf(state.you).scrollIntoView({ block: "end", behavior: "instant" });
+}
+
 function moves() {
   const { choices, result, seats, you } = state;
   if (offline) return "";
@@ -342,6 +347,8 @@ function lost(why) {
 
 document.body.insertAdjacentHTML("afterbegin", `<svg id="drawn-once" aria-hidden="true"><defs>${chips.chipDefs}${cardDefs}</defs></svg>`);
 addEventListener("resize", redraw);
-matchMedia("(orientation: portrait)").addEventListener("change", scrollToYourCards); // you turned the phone
+matchMedia("(orientation: portrait)").addEventListener("change", () => { // you turned the phone
+  if (state && !state.result) backToTheTable();
+});
 document.fonts.load("600 16px Besley").then(redraw, () => {}); // names are wider or narrower in it
 connect(update, lost);

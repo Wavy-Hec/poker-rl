@@ -445,6 +445,20 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   .bar { height: .85rem; }
 }
 
+/* ---- Low windows such as small phones: no room for the bots' chips, so the numbers have to do. */
+
+@media (max-width: 960px) and (max-height: 655px) {
+  #cloth { grid-template-rows: 8.4rem max(20.6rem, 100svh - 24rem) 7.4rem 5.2rem; }
+  .seat:not(.place-0) { grid-template-rows: 0 1.35rem .95rem 1.9rem 1.3rem 2.8rem; }
+  .seat:not(.place-0) .stack { display: none; }
+  #message { top: 1.2rem; }
+  #middle .bet:not(.place-0) { top: 1.2rem; }
+  #board { top: 5.45rem; }
+  #pot { top: 11.9rem; }
+  #story { top: 11.6rem; }
+  #story a { padding-block: .25rem; }
+}
+
 /* ---- A phone on its side: hardly any height, so the pot and the story go beside the board, and
    your options beside your cards. */
 
@@ -454,7 +468,6 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #cloth { grid-template-rows: 5.4rem max(11.3rem, 100svh - 13rem) 6.7rem 0; padding-top: .4rem; }
 
   .seat:not(.place-0) { display: flex; flex-wrap: wrap; place-content: start center; column-gap: .4rem; }
-  .seat:not(.place-0) .stack { display: none; } /* the numbers have to do */
   .seat:not(.place-0) .trained { line-height: 1.65; }
   .seat:not(.place-0) .said { flex-basis: 100%; min-height: 1.1rem; }
   .seat:not(.place-0) .amount, .seat:not(.place-0) .hand { align-self: center; }
@@ -466,9 +479,8 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #middle .bet.place-0 { bottom: .5rem; width: 24%; }
   #board { top: calc(50% - 1.9rem); left: 22%; justify-content: start; }
   #pot, #story { top: calc(50% + 1rem); left: calc(22% + 23.2rem); translate: 0 -50%; }
-  #pot { justify-content: start; }
-  #pot b { font-size: min(2.6rem, 4.6vw); }
-  #message { top: calc(50% - 4rem); font-size: 1rem; }
+  #pot { flex-wrap: wrap; justify-content: start; gap: .2rem .8rem; }
+  #message { top: auto; bottom: calc(50% + 2.1rem); left: 22%; width: 22.4rem; font-size: 1rem; }
   #story { right: .5rem; text-align: left; }
   #story a { padding: .3rem 0; }
 

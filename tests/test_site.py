@@ -85,8 +85,7 @@ def test_the_bots_sit_down_in_the_order_of_the_list(page):
     assert page.locator(".trained").all_inner_texts() == ["", *(f"{name} steps" for name in names)]
 
 
-@pytest.mark.parametrize("page", [(1280, 800), (750, 340)], ids=["laptop", "phone on its side"], indirect=True)
-def test_a_wide_window_shows_the_whole_table(page):
+def test_the_whole_table_is_in_sight(page):
     buttons(page)
     assert page.evaluate("""() => [...document.querySelectorAll(".name, #board, #pot b, .place-0 .hand, #moves button")]
         .filter((el) => el.getBoundingClientRect().top < 0 || el.getBoundingClientRect().bottom > innerHeight)
@@ -146,11 +145,11 @@ def test_a_move_for_an_earlier_decision_does_not_count(page):
 def test_you_see_your_cards_when_you_have_to_decide(page):
     play_until(page, "All in")
     assert cards_are_in_sight(page)
-    # The same after turning the phone
     size = page.viewport_size
-    page.set_viewport_size({"width": size["height"], "height": size["width"]})
+    page.set_viewport_size({"width": size["height"], "height": size["width"]})  # you turn the phone
     page.wait_for_timeout(200)
     assert cards_are_in_sight(page)
+    assert page.evaluate("scrollY") == 0  # turned like this, the whole table fits
 
 
 def cards_are_in_sight(page):
@@ -203,6 +202,9 @@ def test_the_next_hand_stays_in_reach_while_you_read_the_history(page):
     assert box(page, "#moves")["y"] >= 0 and apart(box(page, "#moves"), box(page, "#hint"))
     page.evaluate("scrollTo(0, document.body.scrollHeight)")
     assert box(page, "#moves")["y"] >= 0
+    buttons(page).first.click()
+    assert box(page, "#board")["y"] >= 0
+    assert page.evaluate("scrollY") == 0 or width < height  # a wide window shows the whole table again
 
 
 def test_only_after_reading_the_history_a_new_hand_moves_the_page(page):
