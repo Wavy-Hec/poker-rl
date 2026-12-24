@@ -327,6 +327,7 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
 #history li.marked { background: #94bcda; }
 #history li.yours > span:nth-child(2) { font-weight: 800; }
 #history b { font-weight: 700; text-align: right; }
+#history li.yours b { font-weight: inherit; } /* the name of the bot, not a number */
 #history li p { display: none; } /* only on a phone, see there */
 .bar { display: flex; gap: .12rem; height: .62rem; margin-bottom: .24rem; }
 .bar i { position: relative; flex-basis: 0; min-width: .12rem; }
@@ -475,5 +476,5 @@ symbol text { font: 800 17px Besley; text-anchor: middle; fill: var(--numeral); 
   #moves { grid-area: 3 / 3 / -1 / -1; margin-top: .9rem; }
   .over #moves { grid-column: 4 / -1; }
   #count, #hint, #history { grid-column: 1 / 4; }
-  #hint { scroll-margin-top: .5rem; }
+  #count, #hint { margin-top: .6rem; } /* begins below the edge of the screen */
 }

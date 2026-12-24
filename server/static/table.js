@@ -122,7 +122,7 @@ function hint() {
   const untrained = bestBot() === "random";
   if (state.result) {
     const yours = untrained ? "" : `Next to your moves is what the ${bestBot()} bot would do with your cards. `;
-    return `The bars show how likely each move was. The arrow and number mark the bot’s choice. ${yours}Pick a line for the rest.`;
+    return `The bars show how likely each move was for the bot, the arrow what it did. ${yours}Pick a line for all the numbers.`;
   }
   return untrained ? "No trained model was found, so the bots play at random."
     : "The bots taught themselves. A step is one decision.";
@@ -169,13 +169,13 @@ function linesOf(log) {
 
 function row(line, n) {
   const { seats, yours, said, street, action, chances } = line;
-  const choice = yours ? null : action; // a bot's bar next to your move, so your move isn't marked in it
+  const choice = yours ? null : action; // next to your move is the best bot's bar, so your move isn't marked in it
   const bar = chances?.map((share, m) => (share >= 0.01 || m === choice)
     && `<i class="${MOVES[m].look} ${m === choice ? "made" : ""}" style="flex-grow: ${share}"></i>`);
   const did = `${who(seats)} ${said.replace(", all in", "")}`; // short lines leave more room for the bars
   return `<li data-line="${n}" class="${yours ? "yours" : ""}">
     <span>${street === lines[n - 1]?.street ? "" : street}</span><span>${did}</span>
-    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${yours ? "" : percent(chances[action])}</b>
+    ${chances ? `<span class="bar" aria-hidden="true">${bar.filter(Boolean).join("")}</span><b>${yours ? bestBot() : percent(chances[action])}</b>
       <p>${habits(line)}</p>` : ""}</li>`;
 }
 
