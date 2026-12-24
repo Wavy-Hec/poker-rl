@@ -8,7 +8,7 @@ from sb3_contrib import MaskablePPO
 from poker_rl.agents import PolicyAgent, RandomAgent
 from poker_rl.agents.network import SmallChips
 from poker_rl.agents.policy_agent import training_age
-from poker_rl.constants import CHECK_CALL
+from poker_rl.constants import CHECK_CALL, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from server.game_session import GameSession
 
@@ -24,8 +24,8 @@ def model():
 
 
 def some_input(rng):
-    """A few cards, two chip numbers and which actions are legal."""
-    obs = np.append((rng.random(52) < 0.1).astype(np.float32), rng.integers(0, 101, 2)).astype(np.float32)
+    """A few cards, two chip numbers, a hand and which actions are legal."""
+    obs = np.concatenate([rng.random(52) < 0.1, rng.integers(0, 101, 2), rng.integers(0, 9, 1) / 4]).astype(np.float32)
     return obs, np.array([True, True, *(rng.random(3) < 0.6)])
 
 
@@ -36,14 +36,14 @@ def test_random_agent_gives_every_legal_action_the_same_chance():
 
 def test_policy_never_gives_an_illegal_action_a_chance(model):
     mask = np.array([True, True, False, False, True])
-    chances = PolicyAgent(model.policy).probabilities(np.zeros(54), mask)
+    chances = PolicyAgent(model.policy).probabilities(np.zeros(OBS_DIM), mask)
     assert chances[2] == chances[3] == 0
     assert chances.sum() == pytest.approx(1)
     assert (chances[mask] > 0).all()
 
 
 def test_policy_chances_match_how_often_it_really_acts(model):
-    obs, mask = np.zeros(54), np.array([True, True, False, True, True])
+    obs, mask = np.zeros(OBS_DIM), np.array([True, True, False, True, True])
     agent = PolicyAgent(model.policy)
     acts = np.bincount([agent.act(obs, mask) for _ in range(4000)], minlength=5) / 4000
     assert agent.probabilities(obs, mask) == pytest.approx(acts, abs=0.03)
@@ -84,8 +84,8 @@ def test_a_network_of_another_kind_is_refused():
 
 def test_small_chips_divides_the_chips_and_leaves_the_cards_alone():
     policy = new_model(features_extractor_class=SmallChips).policy
-    seen = policy.features_extractor(torch.tensor([[1.0] * 52 + [30.0, 100.0]]))
-    assert seen[0].tolist() == pytest.approx([1.0] * 52 + [0.3, 1.0])
+    seen = policy.features_extractor(torch.tensor([[1.0] * 52 + [30.0, 100.0, 1.25]]))
+    assert seen[0].tolist() == pytest.approx([1.0] * 52 + [0.3, 1.0, 1.25])
 
 
 def test_loaded_agent_is_named_after_its_training_steps(model, tmp_path):

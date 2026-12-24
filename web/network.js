@@ -30,7 +30,7 @@ function think(numbers, layers, input, legal) {
     read += count;
     return numbers.subarray(read - count, read);
   };
-  let values = input;
+  let values = input.slice(0, layers[0]); // the first bots were trained without the last number
   for (let l = 1; l < layers.length; l++) {
     const weights = next(layers[l] * values.length), biases = next(layers[l]);
     const sums = Array.from(biases, (bias, unit) =>

@@ -1,6 +1,7 @@
 // The best five of seven cards and what people call them, as in server/hand_names.py.
 
 const RANKS = "23456789TJQKA";
+const STRAIGHTS = Array.from({ length: 10 }, (_, low) => [..."A23456789TJQKA".slice(low, low + 5)]);
 const WORDS = "two three four five six seven eight nine ten jack queen king ace".split(" ");
 
 // The strength of a hand as a list, such as [2, 11, 3, 7] for two pair, kings and fives with a
@@ -39,6 +40,37 @@ export function kicker(winner, losers) {
   if (nameHand(closest) !== nameHand(winner)) return null;
   const theirs = best(closest);
   return WORDS[best(winner).find((rank, i) => rank !== theirs[i])];
+}
+
+// The hand that a player's own two cards make, as poker_rl/env/observation.py tells the bots: 0.25 for
+// a pair, 0.5 for two pair, up to 2 for a straight flush, but 0 if the board alone makes the same kind.
+export function madeHand(hand, board) {
+  const kind = bestKind([...hand, ...board]);
+  return kind > bestKind(board) ? kind / 4 : 0;
+}
+
+// 0 for nothing, 1 for a pair, up to 8 for a straight flush
+function bestKind(cards) {
+  const ranks = cards.map((card) => card[1]);
+  const counts = [...new Set(ranks)].map((rank) => ranks.filter((other) => other === rank).length);
+  const [most, second] = [...counts, 0, 0].sort((a, b) => b - a);
+  const suited = [..."SHDC"].map((suit) => cards.filter((card) => card[0] === suit).map((card) => card[1]));
+  const flush = suited.find((ranks) => ranks.length >= 5) ?? [];
+  const kinds = [
+    most === 2,
+    second === 2,
+    most === 3,
+    hasStraight(ranks),
+    flush.length >= 5,
+    most === 3 && second >= 2,
+    most === 4,
+    hasStraight(flush),
+  ];
+  return kinds.lastIndexOf(true) + 1;
+}
+
+function hasStraight(ranks) {
+  return STRAIGHTS.some((straight) => straight.every((rank) => ranks.includes(rank)));
 }
 
 // Every way to leave two of seven cards out

@@ -17,7 +17,10 @@ from sb3_contrib import MaskablePPO
 from poker_rl.agents import PolicyAgent
 from poker_rl.agents.network import SmallChips
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
+from poker_rl.env.observation import made_hand
 from server.game_session import GameSession
+
+from test_env import some_cards
 
 ROOT = Path(__file__).parent.parent
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not installed")
@@ -113,7 +116,7 @@ def exported(tmp_path, monkeypatch):
 def test_both_are_exported_even_if_they_are_the_same_age(exported):
     folder, _ = exported
     bots = json.loads((folder / "bots.json").read_text())
-    assert [(bot["name"], bot["layers"]) for bot in bots] == [("3M", [54, 16, 8, 5]), ("3M", [54, 8, 5])]
+    assert [(bot["name"], bot["layers"]) for bot in bots] == [("3M", [55, 16, 8, 5]), ("3M", [55, 8, 5])]
     assert sorted(bot["file"] for bot in bots) == sorted(path.name for path in folder.glob("*.bin"))
 
 
@@ -123,12 +126,36 @@ def test_the_networks_give_the_same_chances_in_the_browser(exported):
     rng = np.random.default_rng(0)
     cases = []
     for _ in range(200):
-        obs = np.append((rng.random(52) < 0.1).astype(float), rng.integers(0, 101, 2))
+        obs = np.concatenate([rng.random(52) < 0.1, rng.integers(0, 101, 2), rng.integers(0, 9, 1) / 4])
         mask = [True, True, *(rng.random(3) < 0.6).tolist()]
         cases.append({"sees": obs.tolist(), "legal": mask})
     told = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
     ours = [[agent.probabilities(np.array(case["sees"]), case["legal"]) for case in cases] for agent in agents]
     assert np.abs(np.array(told) - np.array(ours)).max() < 1e-5
+
+
+@needs_node
+def test_a_made_hand_counts_the_same_in_the_browser():
+    rng = np.random.default_rng(1)
+    cards = [some_cards(rng, 2, 7) for _ in range(3000)]
+    cases = [(cards[:2], cards[2:]) for cards in cards]
+    ours = [made_hand(*case) for case in cases]
+    assert node("made_hands.mjs", cases) == ours
+    assert set(ours) == {kind / 4 for kind in range(9)}
+
+
+@needs_node
+def test_a_bot_from_before_the_last_number_does_not_read_it(exported):
+    folder, (bot, _) = exported
+    weights, biases = bot.layers[0]
+    bot.layers[0] = weights[:, :54], biases
+    layers, numbers = export_bots.numbers_of(bot)
+    numbers.tofile(folder / "old.bin")
+    (folder / "bots.json").write_text(json.dumps([{"name": "old", "file": "old.bin", "layers": layers}]))
+    cards = np.eye(52)[[0, 13]].sum(axis=0).tolist()
+    cases = [{"sees": [*cards, 2, 100, made], "legal": [True] * 5} for made in (0.25, 2)]
+    [(pair, straight_flush)] = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
+    assert pair == straight_flush == pytest.approx(bot.probabilities(cases[0]["sees"], [True] * 5), abs=1e-5)
 
 
 @needs_node

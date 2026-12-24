@@ -420,8 +420,8 @@ def test_after_the_hand_you_learn_what_the_adviser_would_have_done_with_your_car
     session = table([Scripted(), Scripted()], button=0, hands={0: "SA S3"})
     session.adviser = Adviser()
     session.act(CALL)
-    # It sees the ace and the three of spades, the 0 chips you have put in and the 2 of the big blind.
-    assert asked == [([0, 2], [0, 2], [True, True, False, True, True])]
+    # The ace and the three of spades, 0 chips from you, 2 from the big blind, and no pair
+    assert asked == [([0, 2], [0, 2, 0], [True, True, False, True, True])]
     assert "chances" not in session.view()["log"][0]
     call_to_the_end(session)
     assert session.view()["log"][0]["chances"] == [0.9, 0.1, 0, 0, 0]

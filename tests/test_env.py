@@ -2,8 +2,11 @@
 
 import numpy as np
 
-from poker_rl.constants import FOLD, NUM_ACTIONS, OBS_DIM
+from poker_rl.agents import RandomAgent
+from poker_rl.constants import CHECK_CALL, FOLD, NUM_ACTIONS, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
+from poker_rl.env.observation import best_kind, made_hand
+from server import hand_names
 
 
 def _make(num_players=6, seed=0):
@@ -40,6 +43,44 @@ def test_mask_only_allows_legal_actions():
             terminated_count += 1
             obs, _ = env.reset()
     assert terminated_count > 0, "hands should be terminating"
+
+
+def test_only_a_hand_made_with_your_own_cards_counts():
+    assert made_hand(["SA", "HA"], ["DK", "C7", "H2"]) == 0.25  # a pair
+    assert made_hand(["C7", "H2"], ["SA", "HA", "DK"]) == 0  # the same five cards, but everyone has this pair
+    assert made_hand(["S2", "S7"], ["S9", "SJ", "S4"]) == 1.25  # a flush
+
+
+def some_cards(rng, least, most):
+    """Random cards from two suits or from five ranks, so that rare hands come up as well."""
+    suits, ranks = [("SD", "23456789TJQKA"), ("HC", "A2345TJQK"), ("SHDC", "TJQKA")][rng.integers(3)]
+    deck = [suit + rank for suit in suits for rank in ranks]
+    return rng.choice(deck, rng.integers(least, most + 1), replace=False).tolist()
+
+
+def test_hands_are_ranked_as_at_the_table():
+    rng = np.random.default_rng(0)
+    hands = [some_cards(rng, 5, 7) for _ in range(3000)]
+    assert [best_kind(cards) for cards in hands] == [hand_names._best(cards)[0] for cards in hands]
+    assert {best_kind(cards) for cards in hands} == set(range(9))
+
+
+def test_everyone_is_told_what_their_cards_make():
+    class Curious(RandomAgent):
+        def act(self, obs, mask, rng=None):
+            told.add(float(obs[-1]))
+            return super().act(obs, mask, rng)
+
+    told, env = set(), _make()
+    env.opponent_pool.sample = Curious
+    for _ in range(300):
+        obs, info = env.reset()
+        over = False
+        while not over:
+            cards = env._env.get_state(info["hero_id"])["raw_obs"]
+            assert obs[-1] == made_hand(cards["hand"], cards["public_cards"])
+            obs, _, over, _, info = env.step(CHECK_CALL)
+    assert {0, 0.25, 0.5, 0.75} <= told
 
 
 def test_the_learner_sits_in_every_seat():

@@ -2,7 +2,7 @@
 // with the rules that RLCard plays by there, so that the page also works without a server.
 // tests/test_web.py plays the same hands in both and compares everything they tell the page.
 
-import { best, compare, kicker, nameHand } from "./hands.js";
+import { best, compare, kicker, madeHand, nameHand } from "./hands.js";
 
 // The moves, under their names from poker_rl/constants.py. A call of nothing is a check.
 const [FOLD, CHECK_CALL, RAISE_HALF_POT, RAISE_POT, ALL_IN] = [0, 1, 2, 3, 4];
@@ -274,15 +274,16 @@ export class Game {
   }
 
   // What a network gets to see: a flag for each of the 52 cards that is its own or on the board,
-  // the chips it has put in, and the most that anyone has put in. The cards are in RLCard's order,
-  // which starts with the ace, because the networks were trained on it.
+  // the chips it has put in, the most that anyone has put in, and the hand its own cards make. The
+  // cards are in RLCard's order, which starts with the ace, because the networks were trained on it.
   sees(seat) {
-    const input = Array(54).fill(0);
+    const input = Array(55).fill(0);
     for (const [suit, rank] of [...this.cards[seat], ...this.board]) {
       input[13 * "SHDC".indexOf(suit) + "A23456789TJQK".indexOf(rank)] = 1;
     }
     input[52] = this.paid[seat];
     input[53] = Math.max(...this.paid);
+    input[54] = madeHand(this.cards[seat], this.board);
     return input;
   }
 
