@@ -80,7 +80,7 @@ Vercel puts every push to `main` online, with the settings in `vercel.json`. To 
 
 ```bash
 python -m poker_rl.train.train_ppo --smoke    # 2-player test run, about a minute
-python -m poker_rl.train.train_ppo            # full 6-max run, 3 million steps
+python -m poker_rl.train.train_ppo            # full 6-max run, 6 million steps
 tensorboard --logdir models/tb
 ```
 
@@ -88,7 +88,9 @@ During the first million steps, when its play changes the most, a version is sav
 
 Every run gets a folder of its own. You can name it with `--run-name`, and if the name is taken, the new one gets `_2` at the end. The file `run.json` in it says which settings, which commit and which versions of the packages made the bots. When the run is done, restart the table and its bots sit down.
 
-The full run takes about an hour on one CPU core. A GPU hardly helps, because 85% of the time goes into playing hands.
+The full run takes two to three hours on one CPU core. A GPU hardly helps, because 85% of the time goes into playing hands.
+
+With `--total-timesteps 3000000` a run takes half as long. In test runs, three bots with 6 million steps won about 0.23 big blinds a hand from three with 3 million, but against the players with fixed rules they were hardly better.
 
 The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then three more things have changed:
 
