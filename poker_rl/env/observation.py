@@ -1,6 +1,8 @@
-"""What a player at the table is told before a move."""
+"""What a player at the table is told before a move, and which moves they may make."""
 
 import numpy as np
+
+from ..constants import FOLD, NUM_ACTIONS
 
 STRAIGHTS = [set("A23456789TJQKA"[low : low + 5]) for low in range(10)]
 
@@ -9,6 +11,19 @@ def observe(state):
     """RLCard's 54 numbers for a player, and one more for the hand that their own two cards make."""
     cards = state["raw_obs"]
     return np.append(state["obs"], made_hand(cards["hand"], cards["public_cards"])).astype(np.float32)
+
+
+def allowed_moves(state):
+    """RLCard's rules, but nobody may fold if checking is free.
+
+    Whoever checks can still fold to the next bet, so folding is never better there. Even so, after
+    3 million steps the bots that were allowed to do it still folded most of the big blinds that
+    nobody had raised.
+    """
+    put_in, most = state["obs"][52:]
+    allowed = np.array([move in state["legal_actions"] for move in range(NUM_ACTIONS)])
+    allowed[FOLD] = put_in < most
+    return allowed
 
 
 def made_hand(hand, board):

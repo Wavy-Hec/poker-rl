@@ -10,7 +10,7 @@ It learned by self-play. During training I froze a copy of the policy every so o
 
 It goes by 55 numbers. 52 of them say which cards it can use, its own two and the ones on the board, but not which are which. Two are the chips it has put in and the most that anyone has. The last one says which hand its own two cards make, from nothing up to a straight flush. The bots I released were trained without that one, so to them two aces on a board of K-7-2 look the same as 7-2 on A-A-K. No bot is told its position, who has folded or how the betting went.
 
-It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It wins about 0.13 big blinds a hand from the younger version, but loses about 0.15 to players who pick their moves at random. Among five players who follow a few fixed rules it loses about 0.56, and folding every hand would cost it only 0.17.
+It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It wins about 0.1 big blinds a hand from the younger version, but loses about 0.18 to players who pick their moves at random. Among five players who follow a few fixed rules it loses about 0.7, and folding whenever it can would cost it only 0.12.
 
 ## Setup
 
@@ -59,7 +59,7 @@ Some things about the table that aren't obvious:
 - Everyone starts every hand with 100 chips. The blinds are 1 and 2.
 - The big raise puts in as many chips as there are in the pot and the small one half as many. This is how RLCard does it. Because the call is included, raises are smaller than at a real table, and there is no minimum: the first raise can be to 3, which a casino wouldn't allow.
 - You only get the small raise when it is more than a call. At your first decision it usually isn't.
-- You aren't offered a fold when checking is free. The bots can still do it, and the 3M one does: if nobody raises, it throws away its big blind four times out of five.
+- Nobody can fold when checking is free. The released bots were trained without that rule, and if nobody raised, the 3M one used to throw away its big blind four times out of five.
 - Once you fold, the bots play three times as fast.
 - When everyone left is all in, their cards are turned up and the board is dealt one street at a time.
 - Refreshing the page doesn't lose your hand.
@@ -90,7 +90,11 @@ Every run gets a folder of its own. You can name it with `--run-name`, and if th
 
 The full run takes about an hour on one CPU core. A GPU hardly helps, because 85% of the time goes into playing hands.
 
-The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then two things have changed in what the network sees. The chip numbers are divided by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took the network much longer to learn what the cards are worth. And it is told which hand its own cards make. Without that it goes by high cards, and in test runs it still didn't know after 3 million steps what a flush is.
+The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then three more things have changed:
+
+- The network divides the chip numbers by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took much longer to learn what the cards are worth.
+- The bot is told which hand its own cards make. Without that it goes by high cards, and in test runs it still didn't know after 3 million steps what a flush is.
+- Nobody can fold when checking is free. In test runs without this rule, the bots still folded three out of four big blinds that nobody had raised, even after 3 million steps. With it they do about 0.2 big blinds a hand better against the players with fixed rules.
 
 In TensorBoard, `eval/mean_reward` is the win rate against random players and `selfplay/vs_baseline_bb` the one against a copy of the bot, frozen after 200,000 steps, both in big blinds a hand. `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
@@ -108,7 +112,7 @@ python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip \
 python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --opponent simple
 ```
 
-This plays 50,000 hands in a minute or two and prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy, so small differences take more hands. With `--episodes 100000` it is -141 ± 36 against the random players, +167 ± 91 against the younger version and -560 ± 51 against the players with fixed rules.
+This plays 50,000 hands in a minute or two and prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy, so small differences take more hands. With `--episodes 100000` it is -176 ± 39 against the random players, +160 ± 92 against the younger version and -696 ± 55 against the players with fixed rules. Nobody can fold for free here either, so don't compare these with numbers from before that rule.
 
 The players with fixed rules are the best measure for a new bot. They play sensibly and never change, while random players lose to anyone who just calls every bet.
 
@@ -118,7 +122,7 @@ How much does a bot give away to someone who knows its weaknesses?
 python -m poker_rl.eval.exploit --model models/nlhe_6max_final.zip
 ```
 
-This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released 3M bot it wins about 4 big blinds a hand.
+This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released 3M bot it wins about 4.5 big blinds a hand.
 
 ## Code
 

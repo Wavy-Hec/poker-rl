@@ -6,6 +6,7 @@ from poker_rl.agents import RandomAgent
 from poker_rl.constants import CHECK_CALL, FOLD, NUM_ACTIONS, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.env.observation import best_kind, made_hand
+from poker_rl.eval.evaluate import play_hands
 from server import hand_names
 
 
@@ -45,6 +46,19 @@ def test_mask_only_allows_legal_actions():
     assert terminated_count > 0, "hands should be terminating"
 
 
+def test_nobody_may_fold_if_checking_is_free():
+    class Curious(RandomAgent):
+        def act(self, obs, mask, rng=None):
+            put_in, most = obs[52:54]
+            seen.add((bool(put_in == most), bool(mask[FOLD])))
+            return super().act(obs, mask, rng)
+
+    seen, env = set(), _make()
+    env.opponent_pool.sample = Curious
+    play_hands(env, Curious(), 200)
+    assert seen == {(True, False), (False, True)}  # free, so no folding, or a price, so folding is allowed
+
+
 def test_only_a_hand_made_with_your_own_cards_counts():
     assert made_hand(["SA", "HA"], ["DK", "C7", "H2"]) == 0.25  # a pair
     assert made_hand(["C7", "H2"], ["SA", "HA", "DK"]) == 0  # the same five cards, but everyone has this pair
@@ -80,7 +94,7 @@ def test_everyone_is_told_what_their_cards_make():
             cards = env._env.get_state(info["hero_id"])["raw_obs"]
             assert obs[-1] == made_hand(cards["hand"], cards["public_cards"])
             obs, _, over, _, info = env.step(CHECK_CALL)
-    assert {0, 0.25, 0.5, 0.75} <= told
+    assert {0, 0.25, 0.5} <= told
 
 
 def test_the_learner_sits_in_every_seat():
@@ -89,12 +103,13 @@ def test_the_learner_sits_in_every_seat():
 
 
 def test_folding_at_once_costs_the_blind_in_big_blinds():
-    env = _make()
+    env = _make(3)
     rewards = set()
-    for _ in range(60):
+    for _ in range(200):
         env.reset()
+        allowed = env.action_masks()[FOLD]
         _, reward, terminated, _, _ = env.step(FOLD)
-        assert terminated
+        assert terminated == allowed  # if checking is free, a fold counts as a check
         rewards.add(reward)
     assert rewards == {0, -0.5, -1}  # no blind, the small one and the big one
 

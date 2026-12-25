@@ -136,6 +136,19 @@ def test_folding_is_not_offered_when_checking_is_free():
     assert view["to_call"] == 0
     assert labels(view) == ["Check", "Small bet of 3", "Big bet of 6", "All in, 98"]
     assert (view["choices"][1]["verb"], view["choices"][1]["amount"]) == ("Small bet", "3")
+    session.act(FOLD)
+    assert session.view() == view
+
+
+def test_a_bot_cannot_fold_when_checking_is_free_either():
+    class Timid(Scripted):
+        def probabilities(self, obs, mask):
+            return np.eye(5)[FOLD if mask[FOLD] else CALL]
+
+    session = table([Timid(), Timid()], button=0)
+    session.act(CALL)
+    run_until(session, "you", None)
+    assert [entry["said"] for entry in session.log] == ["called 2", "folded", "checked", "checked"]
 
 
 def test_all_in_counts_what_is_already_in_like_a_raise_does():
@@ -203,7 +216,7 @@ def test_cards_of_the_bots_stay_hidden_during_the_hand():
 
 
 def test_a_pot_nobody_contests_goes_to_the_last_one_in():
-    session = table([Scripted(CALL, POT), Scripted(FOLD)], button=0)
+    session = table([Scripted(CALL, POT), Scripted(CALL, FOLD)], button=0)
     session.act(CALL)
     run_until(session, "you")
     session.act(FOLD)
@@ -242,7 +255,7 @@ def test_the_big_blind_wins_the_small_one_when_everyone_folds():
 
 
 def test_every_card_is_turned_over_once_the_hand_is_finished():
-    session = table([Scripted(CALL, POT), Scripted(FOLD)], button=0, hands={2: "SJ HJ"})
+    session = table([Scripted(CALL, POT), Scripted(CALL, FOLD)], button=0, hands={2: "SJ HJ"})
     session.act(CALL)
     run_until(session, "you")
     assert session.view()["seats"][2]["cards"] is None

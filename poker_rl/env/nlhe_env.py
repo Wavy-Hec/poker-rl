@@ -12,7 +12,7 @@ from gymnasium import spaces
 import rlcard
 
 from ..constants import BIG_BLIND, ENV_ID, INIT_CHIPS, NUM_ACTIONS, OBS_DIM
-from .observation import observe
+from .observation import allowed_moves, observe
 
 
 class NLHESelfPlayEnv(gym.Env):
@@ -40,7 +40,7 @@ class NLHESelfPlayEnv(gym.Env):
             pid = self._env.get_player_id()
             state = self._env.get_state(pid)
             obs = observe(state)
-            mask = np.array([action in state["legal_actions"] for action in range(NUM_ACTIONS)])
+            mask = allowed_moves(state)
             if pid == self.hero_id:
                 self._current_mask = mask
                 self._last_obs = obs

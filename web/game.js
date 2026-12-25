@@ -264,13 +264,13 @@ export class Game {
     return choices;
   }
 
-  // ---- The rules, as RLCard has them
+  // ---- The rules, as RLCard has them, but nobody may fold if checking is free
 
   legal(seat) {
     const stack = this.stack(seat), pot = sum(this.paid), toCall = this.toCall(seat);
     const canRaise = toCall < stack;
     const half = Math.floor(pot / 2);
-    return [true, true, canRaise && half <= stack && half > toCall, canRaise && pot <= stack, canRaise];
+    return [toCall > 0, true, canRaise && half <= stack && half > toCall, canRaise && pot <= stack, canRaise];
   }
 
   // What a network gets to see: a flag for each of the 52 cards that is its own or on the board,

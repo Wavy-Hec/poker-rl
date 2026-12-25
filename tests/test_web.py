@@ -42,7 +42,7 @@ class Whimsical:
         chances = self.rng.random(5) ** 3 * np.asarray(mask)
         chances[1] += 0.05  # calling is always legal
         chances /= chances.sum()
-        spot = {"bot": self.name, "sees": np.asarray(obs).tolist(), "legal": list(mask)}
+        spot = {"bot": self.name, "sees": np.asarray(obs).tolist(), "legal": np.asarray(mask).tolist()}
         self.notes.append({**spot, "chances": chances.tolist()})
         return chances
 
