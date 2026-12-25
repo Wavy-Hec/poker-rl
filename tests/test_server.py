@@ -1,5 +1,7 @@
 """Play over the WebSocket, in-process, so no server has to run."""
 
+import importlib
+import mimetypes
 import os
 
 os.environ["POKER_AI_PACE"] = "0"  # read when the app is imported
@@ -44,6 +46,12 @@ def choose(ws, state, action=None):
 def test_the_browser_checks_for_a_newer_page_every_time(client):
     for path in ("/", "/static/table.js"):
         assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+def test_the_scripts_are_sent_as_javascript_whatever_the_computer_calls_them():
+    mimetypes.add_type("text/plain", ".js")  # what some programs tell Windows
+    page = TestClient(importlib.reload(server.app).app)
+    assert page.get("/static/table.js").headers["content-type"].startswith("text/javascript")
 
 
 def test_hands_play_to_the_end(client):

@@ -9,6 +9,7 @@ POKER_AI_PACE   seconds a bot takes to act (default 0.55)
 
 import asyncio
 import json
+import mimetypes
 import os
 from pathlib import Path
 
@@ -24,6 +25,9 @@ STATIC = Path(__file__).parent / "static"
 MODELS = Path("models")
 PACE = float(os.environ.get("POKER_AI_PACE", "0.55"))
 MAX_TABLES = 50
+
+# Some programs for Windows register .js files as plain text, and then browsers refuse to run them.
+mimetypes.add_type("text/javascript", ".js")
 
 
 def seats_wanted():

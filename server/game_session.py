@@ -13,7 +13,7 @@ from poker_rl.agents import RandomAgent
 from poker_rl.constants import (
     ALL_IN, CHECK_CALL, ENV_ID, FOLD, NUM_ACTIONS, RAISE_HALF_POT, RAISE_POT,
 )
-from poker_rl.env.observation import observe
+from poker_rl.env.observation import allowed_moves, observe
 
 from .hand_names import kicker, name_hand
 
@@ -106,8 +106,7 @@ class GameSession:
     def _chances(self, bot, seat):
         """How likely this bot is to make each of the five moves in this seat."""
         state = self.env.get_state(seat)
-        mask = [action in state["legal_actions"] for action in range(NUM_ACTIONS)]
-        return bot.probabilities(observe(state), mask)
+        return bot.probabilities(observe(state), allowed_moves(state))
 
     def _play(self, seat, action, chances=None):
         someone_bet = max(self._bets()) > 0
@@ -321,7 +320,7 @@ class GameSession:
         return max(bets) - bets[seat]
 
     def _legal_actions(self):
-        return [action.value for action in self.game.get_legal_actions()]
+        return np.flatnonzero(allowed_moves(self.env.get_state(YOU))).tolist()
 
 
 def _choice(action, verb, amount, chips, label):
