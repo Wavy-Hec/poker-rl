@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 class TrainConfig:
     num_players: int = 6
 
-    total_timesteps: int = 3_000_000  # in two test runs the last million still helped a little
+    total_timesteps: int = 6_000_000  # in test runs these bots beat the ones with 3 million
     n_envs: int = 16                # tables played side by side in one process
     seed: int = 0
     device: str = "auto"            # GPU if there is one
