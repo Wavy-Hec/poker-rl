@@ -1,1 +1,1 @@
-[{"name": "150k", "file": "bot-1.bin", "layers": [54, 256, 256, 5]}, {"name": "3M", "file": "bot-2.bin", "layers": [54, 256, 256, 5]}]
+[{"name": "600k", "file": "bot-1.bin", "layers": [55, 512, 512, 5]}, {"name": "2M", "file": "bot-2.bin", "layers": [55, 512, 512, 5]}, {"name": "6M", "file": "bot-3.bin", "layers": [55, 512, 512, 5]}]
