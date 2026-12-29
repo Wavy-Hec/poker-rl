@@ -1,9 +1,10 @@
 """The game as the learner meets it, and the opponents it is given."""
 
 import numpy as np
+import pytest
 
 from poker_rl.agents import RandomAgent
-from poker_rl.constants import CHECK_CALL, FOLD, NUM_ACTIONS, OBS_DIM
+from poker_rl.constants import ALL_IN, CHECK_CALL, FOLD, NUM_ACTIONS, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.env.observation import best_kind, made_hand
 from poker_rl.eval.evaluate import play_hands
@@ -82,7 +83,7 @@ def test_hands_are_ranked_as_at_the_table():
 def test_everyone_is_told_what_their_cards_make():
     class Curious(RandomAgent):
         def act(self, obs, mask, rng=None):
-            told.add(float(obs[-1]))
+            told.add(float(obs[54]))
             return super().act(obs, mask, rng)
 
     told, env = set(), _make()
@@ -92,9 +93,31 @@ def test_everyone_is_told_what_their_cards_make():
         over = False
         while not over:
             cards = env._env.get_state(info["hero_id"])["raw_obs"]
-            assert obs[-1] == made_hand(cards["hand"], cards["public_cards"])
+            assert obs[54] == made_hand(cards["hand"], cards["public_cards"])
             obs, _, over, _, info = env.step(CHECK_CALL)
     assert {0, 0.25, 0.5} <= told
+
+
+@pytest.mark.parametrize("move, expected", [
+    # What a player is told who is first to act, second and so on up to the big blind: the pot, how many
+    # opponents are still in the hand, and how many of those act after it on later streets
+    (CHECK_CALL, [(3, 5, 3), (5, 5, 2), (7, 5, 1), (9, 5, 0), (11, 5, 5), (12, 5, 4)]),
+    (ALL_IN, [(3, 5, 3), (103, 5, 2), (203, 5, 1), (303, 5, 0), (403, 5, 5), (502, 5, 4)]),
+    (FOLD, [(3, 5, 3), (3, 4, 2), (3, 3, 1), (3, 2, 0), (3, 1, 1)]),  # then the big blind has already won
+])
+def test_everyone_is_told_the_pot_and_which_opponents_are_left(move, expected):
+    class Stubborn(RandomAgent):
+        def act(self, obs, mask, rng=None):
+            told.add(tuple(obs[55:]))
+            return move if mask[move] else CHECK_CALL
+
+    told, env = set(), _make()
+    env.opponent_pool.sample = Stubborn
+    for _ in range(12):
+        obs, _ = env.reset()
+        assert env.observation_space.contains(obs)
+        told.add(tuple(obs[55:]))
+    assert told == set(expected)
 
 
 def test_the_learner_sits_in_every_seat():

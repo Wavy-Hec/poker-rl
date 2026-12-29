@@ -274,16 +274,22 @@ export class Game {
   }
 
   // What a network gets to see: a flag for each of the 52 cards that is its own or on the board,
-  // the chips it has put in, the most that anyone has put in, and the hand its own cards make. The
-  // cards are in RLCard's order, which starts with the ace, because the networks were trained on it.
+  // the chips it has put in, the most that anyone has put in, the hand its own cards make, the pot,
+  // how many opponents are still in the hand, and how many of those act after it on later streets.
+  // The cards are in RLCard's order, which starts with the ace, because the networks were trained on it.
   sees(seat) {
-    const input = Array(55).fill(0);
+    const input = Array(58).fill(0);
     for (const [suit, rank] of [...this.cards[seat], ...this.board]) {
       input[13 * "SHDC".indexOf(suit) + "A23456789TJQK".indexOf(rank)] = 1;
     }
+    const stillIn = this.after(this.button).filter((other) => !this.folded[other]);
+    const opponents = stillIn.length - 1;
     input[52] = this.paid[seat];
     input[53] = Math.max(...this.paid);
     input[54] = madeHand(this.cards[seat], this.board);
+    input[55] = sum(this.paid);
+    input[56] = opponents;
+    input[57] = opponents - stillIn.indexOf(seat);
     return input;
   }
 

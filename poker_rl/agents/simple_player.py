@@ -10,13 +10,14 @@ CHEAP = 10  # chips
 class SimplePlayer:
     """Raises good hands, calls with fair ones and folds the rest, like a careful beginner.
 
-    It is told the same 55 numbers as a new bot, and it never learns. So what a bot wins or loses
-    against it can be compared from one training run to the next.
+    It never learns, and of what a bot is told it uses only the first 55 numbers, as it did before
+    there were more. So what a bot wins or loses against it can be compared from one training run to
+    the next.
     """
 
     def act(self, obs, mask, rng=None):
         cards = [card for card, flag in zip(CARDS, obs) if flag]
-        put_in, most, made = obs[52:]
+        put_in, most, made = obs[52:55]
         price = most - put_in
         ranks = sorted(RANKS.index(rank) for _, rank in cards)
         if len(cards) == 2:  # before the flop

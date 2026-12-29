@@ -39,7 +39,7 @@ class NLHESelfPlayEnv(gym.Env):
         while not self._env.is_over():
             pid = self._env.get_player_id()
             state = self._env.get_state(pid)
-            obs = observe(state)
+            obs = observe(state, self._env.game, pid)
             mask = allowed_moves(state)
             if pid == self.hero_id:
                 self._current_mask = mask

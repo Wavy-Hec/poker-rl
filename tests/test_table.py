@@ -433,11 +433,41 @@ def test_after_the_hand_you_learn_what_the_adviser_would_have_done_with_your_car
     session = table([Scripted(), Scripted()], button=0, hands={0: "SA S3"})
     session.adviser = Adviser()
     session.act(CALL)
-    # The ace and the three of spades, 0 chips from you, 2 from the big blind, and no pair
-    assert asked == [([0, 2], [0, 2, 0], [True, True, False, True, True])]
+    # The ace and the three of spades, 0 chips from you, 2 from the big blind, no pair, 3 chips in the
+    # pot, and two opponents, but none of them after you, because you are on the button
+    assert asked == [([0, 2], [0, 2, 0, 3, 2, 0], [True, True, False, True, True])]
     assert "chances" not in session.view()["log"][0]
     call_to_the_end(session)
     assert session.view()["log"][0]["chances"] == [0.9, 0.1, 0, 0, 0]
+
+
+@pytest.mark.parametrize("scripts, expected", [
+    ([[FOLD], [CALL], [FOLD], [FOLD], [ALL_IN]], [
+        (3, 5, 3),  # seat 3 is first and has seats 4 and 5 and you behind it
+        (3, 4, 2),  # seat 4, after a fold
+        (3, 3, 1),  # seat 5, after two
+        (103, 3, 0),  # you, on the button; seat 5 is all in but still in the hand
+        (203, 3, 3),  # seat 1, right after the button
+        (203, 2, 2),  # seat 2
+    ]),
+    ([[CALL, ALL_IN]], [
+        (3, 1, 0),  # you, on the button, which has the small blind if there are only two players
+        (4, 1, 1),  # the big blind
+        (4, 1, 1),  # the big blind again, on the flop
+        (102, 1, 0),  # you again
+    ]),
+])
+def test_everyone_is_told_the_pot_and_which_opponents_are_left(scripts, expected):
+    class Curious(Scripted):
+        def probabilities(self, obs, mask):
+            told.append(tuple(obs[55:]))  # the pot, the opponents still in the hand, and those who act later
+            return super().probabilities(obs, mask)
+
+    told = []
+    session = table([Curious(*actions) for actions in scripts], button=0)
+    session.adviser = Curious()
+    call_to_the_end(session)
+    assert told == expected
 
 
 def test_the_most_trained_bot_is_the_adviser_but_a_random_player_is_not_asked():

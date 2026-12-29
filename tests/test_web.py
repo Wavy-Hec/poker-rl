@@ -20,6 +20,7 @@ from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.env.observation import made_hand
 from server.game_session import GameSession
 
+from test_agents import some_input
 from test_env import some_cards
 
 ROOT = Path(__file__).parent.parent
@@ -92,6 +93,12 @@ def test_both_tables_say_the_same_after_every_step(players):
     told = node("replay_hands.mjs", {"players": players, "button": first_button, "hands": hands})
     assert told["differences"] == []
     assert told["views"] == sum(len(hand["views"]) for hand in hands)
+    # The hands are varied enough: someone goes all in, and bots are asked with any number of opponents
+    # left and any number of them behind.
+    seen = np.array([spot["sees"] for hand in hands for spot in hand["asked"]])
+    assert seen[:, 53].max() == 100
+    assert set(seen[:, 56]) == set(range(1, players))
+    assert set(seen[:, 57]) == set(range(players))
 
 
 @pytest.fixture
@@ -116,7 +123,7 @@ def exported(tmp_path, monkeypatch):
 def test_both_are_exported_even_if_they_are_the_same_age(exported):
     folder, _ = exported
     bots = json.loads((folder / "bots.json").read_text())
-    assert [(bot["name"], bot["layers"]) for bot in bots] == [("3M", [55, 16, 8, 5]), ("3M", [55, 8, 5])]
+    assert [(bot["name"], bot["layers"]) for bot in bots] == [("3M", [58, 16, 8, 5]), ("3M", [58, 8, 5])]
     assert sorted(bot["file"] for bot in bots) == sorted(path.name for path in folder.glob("*.bin"))
 
 
@@ -126,9 +133,8 @@ def test_the_networks_give_the_same_chances_in_the_browser(exported):
     rng = np.random.default_rng(0)
     cases = []
     for _ in range(200):
-        obs = np.concatenate([rng.random(52) < 0.1, rng.integers(0, 101, 2), rng.integers(0, 9, 1) / 4])
-        mask = [True, True, *(rng.random(3) < 0.6).tolist()]
-        cases.append({"sees": obs.tolist(), "legal": mask})
+        obs, mask = some_input(rng)
+        cases.append({"sees": obs.tolist(), "legal": mask.tolist()})
     told = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
     ours = [[agent.probabilities(np.array(case["sees"]), case["legal"]) for case in cases] for agent in agents]
     assert np.abs(np.array(told) - np.array(ours)).max() < 1e-5
@@ -145,17 +151,19 @@ def test_a_made_hand_counts_the_same_in_the_browser():
 
 
 @needs_node
-def test_a_bot_from_before_the_last_number_does_not_read_it(exported):
+@pytest.mark.parametrize("inputs", [54, 55])
+def test_an_older_bot_does_not_read_the_numbers_that_were_added_later(exported, inputs):
     folder, (bot, _) = exported
     weights, biases = bot.layers[0]
-    bot.layers[0] = weights[:, :54], biases
+    bot.layers[0] = weights[:, :inputs], biases
     layers, numbers = export_bots.numbers_of(bot)
     numbers.tofile(folder / "old.bin")
     (folder / "bots.json").write_text(json.dumps([{"name": "old", "file": "old.bin", "layers": layers}]))
-    cards = np.eye(52)[[0, 13]].sum(axis=0).tolist()
-    cases = [{"sees": [*cards, 2, 100, made], "legal": [True] * 5} for made in (0.25, 2)]
-    [(pair, straight_flush)] = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
-    assert pair == straight_flush == pytest.approx(bot.probabilities(cases[0]["sees"], [True] * 5), abs=1e-5)
+    two_aces = [*np.eye(52)[[0, 13]].sum(axis=0), 2, 100, 0.25, 103, 1, 1]
+    others = two_aces[:inputs] + [0.5] * (58 - inputs)
+    cases = [{"sees": sees, "legal": [True] * 5} for sees in (two_aces, others)]
+    [(chances, same)] = node("ask_network.mjs", {"folder": str(folder), "cases": cases})
+    assert chances == same == pytest.approx(bot.probabilities(two_aces, [True] * 5), abs=1e-5)
 
 
 @needs_node

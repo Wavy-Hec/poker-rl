@@ -6,20 +6,24 @@ from torch import nn
 
 from ..constants import INIT_CHIPS
 
-CHIPS = slice(52, 54)  # where the two chip numbers are in the input, after a flag for each card
+# Where the chips, the pot and the two numbers of opponents are in the input. Older bots have only the
+# first 54 or 55 numbers. Past the end a slice is empty, but an index would be an error.
+CHIPS, POT, OPPONENTS = slice(52, 54), slice(55, 56), slice(56, 58)
 
 
 class SmallChips(BaseFeaturesExtractor):
-    """The first thing a new network does: divide the chips by 100.
+    """The first thing a new network does: divide the chips and the pot by 100, and the numbers of
+    opponents by 5.
 
-    A card counts as 0 or 1 but chips go up to 100. Without this the chips drown out the cards,
-    and it takes the network much longer to learn what they are worth.
+    A card counts as 0 or 1 but chips go up to 100, and the pot even to 600. Without this the chips
+    drown out the cards, and it takes the network much longer to learn what they are worth.
     """
 
     def __init__(self, observation_space):
         super().__init__(observation_space, features_dim=observation_space.shape[0])
         scale = torch.ones(observation_space.shape[0])
-        scale[CHIPS] = 1 / INIT_CHIPS
+        scale[CHIPS] = scale[POT] = 1 / INIT_CHIPS
+        scale[OPPONENTS] = 1 / 5  # there are at most five
         self.register_buffer("scale", scale)
 
     def forward(self, obs):
@@ -37,8 +41,8 @@ def layers_of(policy):
         if isinstance(module, nn.Linear)
     ]
     if isinstance(policy.features_extractor, SmallChips):
-        # Dividing the chips by 100 is the same as dividing the weights they are multiplied with.
-        # So whoever uses the copy can give it the chips as they are, like for the older bots.
+        # Dividing a number is the same as dividing the weights it is multiplied with. So whoever
+        # uses the copy can give it the numbers as they are, like for the first bots.
         weights, biases = layers[0]
         layers[0] = weights * policy.features_extractor.scale.cpu().numpy(), biases
     return layers

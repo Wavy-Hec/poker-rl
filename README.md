@@ -8,7 +8,9 @@ A poker bot trained with reinforcement learning, and a table in the browser wher
 
 It learned by self-play. During training I froze a copy of the policy every so often and added it to the pool of opponents, so it kept playing against older versions of itself. The training is PPO with action masking (`MaskablePPO` from sb3-contrib), and [RLCard](https://github.com/datamllab/rlcard) deals the cards and runs the betting. On each turn the bot can fold, check or call, raise half the pot, raise the pot, or go all in.
 
-It goes by 55 numbers. 52 of them say which cards it can use, its own two and the ones on the board, but not which are which. Two are the chips it has put in and the most that anyone has. The last one says which hand its own two cards make, from nothing up to a straight flush. The bots I released were trained without that one, so to them two aces on a board of K-7-2 look the same as 7-2 on A-A-K. No bot is told its position, who has folded or how the betting went.
+A new bot goes by 58 numbers. 52 of them say which cards it can use, its own two and the ones on the board, but not which are which. Two are the chips it has put in and the most that anyone has. The next one says which hand its own two cards make, from nothing up to a straight flush. The last three are the pot, how many opponents are still in the hand, and its position, which is how many of those come after it in the betting from the flop on. A player who is all in still counts in both.
+
+The bots on the website now were trained without the last three, so they aren't told the pot, their position or how many opponents are still in the hand. The ones I released aren't told which hand their cards make either, so to them two aces on a board of K-7-2 look the same as 7-2 on A-A-K. No bot is told how the betting went.
 
 It doesn't play well yet. I released two versions from the same run. The one saved after 150,000 steps hardly looks at its cards: when it is first to act it goes all in 12% of the time, with aces and with 7-2 alike. The one from the end, after 3 million steps, folds 85% of its hands there. It wins about 0.1 big blinds a hand from the younger version, but loses about 0.18 to players who pick their moves at random. Among five players who follow a few fixed rules it loses about 0.7, and folding whenever it can would cost it only 0.12.
 
@@ -92,11 +94,12 @@ The full run takes two to three hours on one CPU core. A GPU hardly helps, becau
 
 With `--total-timesteps 3000000` a run takes half as long. In test runs, three bots with 6 million steps won about 0.23 big blinds a hand from three with 3 million, but against the players with fixed rules they were hardly better.
 
-The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then three more things have changed:
+The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then four more things have changed:
 
 - The network divides the chip numbers by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took much longer to learn what the cards are worth.
 - The bot is told which hand its own cards make. Without that it goes by high cards, and in test runs it still didn't know after 3 million steps what a flush is.
 - Nobody can fold when checking is free. In test runs without this rule, the bots still folded three out of four big blinds that nobody had raised, even after 3 million steps. With it they do about 0.2 big blinds a hand better against the players with fixed rules.
+- The bot is told the pot, how many opponents are still in the hand and its position. I haven't measured yet whether that makes it better.
 
 In TensorBoard, `eval/mean_reward` is the win rate against random players and `selfplay/vs_baseline_bb` the one against a copy of the bot, frozen after 200,000 steps, both in big blinds a hand. `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
@@ -124,7 +127,7 @@ How much does a bot give away to someone who knows its weaknesses?
 python -m poker_rl.eval.exploit --model models/nlhe_6max_final.zip
 ```
 
-This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released 3M bot it wins about 4.5 big blinds a hand.
+This trains a new bot for a million steps that has nothing to do but beat the first one, which sits in the other five seats and doesn't learn. What the new one wins per hand is what the five lose between them. It is a lower limit, because a better player might win more. From the released 3M bot it won about 4.5 big blinds a hand. That was before new bots were told the pot, their position and how many opponents are left, so don't compare it with results from now on.
 
 ## Code
 

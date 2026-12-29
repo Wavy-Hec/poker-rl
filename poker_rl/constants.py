@@ -10,8 +10,10 @@ NUM_ACTIONS = 5
 CARDS = [suit + rank for suit in "SHDC" for rank in "A23456789TJQK"]  # in the order of the flags
 
 # What a network is told: 52 card flags (a player's own cards and the board share them), chips the
-# player has put in, the most any player has put in, and what the player's own cards make.
-OBS_DIM = 55
+# player has put in, the most any player has put in, what the player's own cards make, the pot, how
+# many opponents are still in the hand, and how many of those act after the player on later streets.
+# New numbers have to go at the end, because older bots read only the first 54 or 55.
+OBS_DIM = 58
 
 INIT_CHIPS = 100
 BIG_BLIND = 2  # the small blind is 1

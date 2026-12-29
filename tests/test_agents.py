@@ -24,8 +24,9 @@ def model():
 
 
 def some_input(rng):
-    """A few cards, two chip numbers, a hand and which actions are legal."""
-    obs = np.concatenate([rng.random(52) < 0.1, rng.integers(0, 101, 2), rng.integers(0, 9, 1) / 4]).astype(np.float32)
+    """A few cards, two chip numbers, a hand, the pot, two numbers of opponents and which actions are legal."""
+    cards, chips, hand = rng.random(52) < 0.1, rng.integers(0, 101, 2), rng.integers(0, 9, 1) / 4
+    obs = np.concatenate([cards, chips, hand, rng.integers(3, 601, 1), rng.integers(0, 6, 2)]).astype(np.float32)
     return obs, np.array([True, True, *(rng.random(3) < 0.6)])
 
 
@@ -49,14 +50,18 @@ def test_policy_chances_match_how_often_it_really_acts(model):
     assert agent.probabilities(obs, mask) == pytest.approx(acts, abs=0.03)
 
 
+@pytest.mark.parametrize("inputs", [54, 55, OBS_DIM])  # older bots were trained without the last numbers
 @pytest.mark.parametrize("network", [{}, {"net_arch": [32, 16], "features_extractor_class": SmallChips}])
-def test_the_agent_plays_like_the_network_in_pytorch(network):
-    policy = new_model(**network).policy
-    agent, rng = PolicyAgent(policy), np.random.default_rng(0)
+def test_a_saved_bot_plays_like_its_network_in_pytorch(network, inputs, tmp_path, monkeypatch):
+    monkeypatch.setattr("poker_rl.env.nlhe_env.OBS_DIM", inputs)
+    model = new_model(**network)
+    model.save(tmp_path / "bot")
+    agent, rng = PolicyAgent.load(tmp_path / "bot.zip"), np.random.default_rng(0)
     for _ in range(200):
         obs, mask = some_input(rng)
         with torch.no_grad():
-            theirs = policy.get_distribution(torch.as_tensor(obs[None]), action_masks=mask[None]).distribution.probs[0]
+            seen = torch.as_tensor(obs[None, :inputs])
+            theirs = model.policy.get_distribution(seen, action_masks=mask[None]).distribution.probs[0]
         assert agent.probabilities(obs, mask) == pytest.approx(theirs.numpy(), abs=1e-5)
 
 
@@ -82,10 +87,10 @@ def test_a_network_of_another_kind_is_refused():
         PolicyAgent(new_model(activation_fn=torch.nn.ReLU).policy)
 
 
-def test_small_chips_divides_the_chips_and_leaves_the_cards_alone():
+def test_small_chips_divides_the_chips_the_pot_and_the_opponents():
     policy = new_model(features_extractor_class=SmallChips).policy
-    seen = policy.features_extractor(torch.tensor([[1.0] * 52 + [30.0, 100.0, 1.25]]))
-    assert seen[0].tolist() == pytest.approx([1.0] * 52 + [0.3, 1.0, 1.25])
+    seen = policy.features_extractor(torch.tensor([[1.0] * 52 + [30.0, 100.0, 1.25, 250.0, 5.0, 2.0]]))
+    assert seen[0].tolist() == pytest.approx([1.0] * 52 + [0.3, 1.0, 1.25, 2.5, 1.0, 0.4])
 
 
 def test_loaded_agent_is_named_after_its_training_steps(model, tmp_path):

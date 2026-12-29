@@ -106,7 +106,7 @@ class GameSession:
     def _chances(self, bot, seat):
         """How likely this bot is to make each of the five moves in this seat."""
         state = self.env.get_state(seat)
-        return bot.probabilities(observe(state), allowed_moves(state))
+        return bot.probabilities(observe(state, self.game, seat), allowed_moves(state))
 
     def _play(self, seat, action, chances=None):
         someone_bet = max(self._bets()) > 0
