@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from poker_rl.agents import RandomAgent
+from poker_rl.agents import RandomAgent, SimplePlayer
 from poker_rl.constants import ALL_IN, CHECK_CALL, FOLD, NUM_ACTIONS, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
 from poker_rl.env.observation import best_kind, made_hand
@@ -142,3 +142,13 @@ def test_a_full_pool_lets_the_oldest_copy_go():
     for copy in "first", "second", "third":
         pool.add(copy)
     assert {pool.sample() for _ in range(100)} == {"second", "third"}
+
+
+def test_random_and_careful_players_take_their_share_of_the_seats():
+    pool = OpponentPool(random_prob=0.1, simple_prob=0.3, seed=0)
+    assert isinstance(pool.sample(), RandomAgent)  # until there is a copy, everyone plays at random
+    pool.add("copy")
+    seated = [pool.sample() for _ in range(5000)]
+    assert np.mean([isinstance(agent, RandomAgent) for agent in seated]) == pytest.approx(0.1, abs=0.02)
+    assert np.mean([isinstance(agent, SimplePlayer) for agent in seated]) == pytest.approx(0.3, abs=0.02)
+    assert np.mean([agent == "copy" for agent in seated]) == pytest.approx(0.6, abs=0.02)

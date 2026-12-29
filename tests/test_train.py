@@ -9,7 +9,7 @@ import pytest
 import torch
 from sb3_contrib import MaskablePPO
 
-from poker_rl.agents import PolicyAgent, RandomAgent
+from poker_rl.agents import PolicyAgent, PricePlayer, RandomAgent, SimplePlayer
 from poker_rl.agents.network import SmallChips
 from poker_rl.constants import FOLD, OBS_DIM
 from poker_rl.env import NLHESelfPlayEnv, OpponentPool
@@ -58,7 +58,7 @@ def test_versions_are_saved_often_at_first_and_then_every_million(tmp_path, tabl
     assert all(0 <= step - want < tables for step, want in zip(steps, wanted))
 
 
-def test_the_learner_plays_against_older_copies_of_itself(tmp_path, built):
+def test_the_learner_plays_against_older_copies_of_itself_and_others(tmp_path, built):
     train(tiny(tmp_path))
     [(learner, opponents, _)] = built
     assert opponents.num_snapshots == 4  # one every 128 of 512 steps
@@ -69,6 +69,8 @@ def test_the_learner_plays_against_older_copies_of_itself(tmp_path, built):
     copies = {tuple(agent.probabilities(hand, mask)) for agent in seated if isinstance(agent, PolicyAgent)}
     assert len(copies) == 4  # all of them different, because it learned in between
     assert any(isinstance(agent, RandomAgent) for agent in seated)
+    assert any(isinstance(agent, SimplePlayer) for agent in seated)
+    assert not any(isinstance(agent, PricePlayer) for agent in seated)  # only for the test afterwards
 
 
 def test_a_run_leaves_versions_that_can_sit_at_the_table(tmp_path):

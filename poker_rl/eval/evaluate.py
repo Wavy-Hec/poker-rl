@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from ..agents import PolicyAgent, SimplePlayer
+from ..agents import PolicyAgent, PricePlayer, SimplePlayer
 from ..env import NLHESelfPlayEnv, OpponentPool
 
 
@@ -19,6 +19,8 @@ def evaluate(model_path, opponent_path=None, num_players=6, episodes=50_000, see
         opponent = None  # random players
     elif opponent_path == "simple":
         opponent = SimplePlayer()
+    elif opponent_path == "price":
+        opponent = PricePlayer()
     else:
         opponent = PolicyAgent.load(opponent_path)
     mbb, ci95 = win_rate(hero, opponent, num_players, episodes, seed)
@@ -60,8 +62,9 @@ def play_hands(env, hero, episodes, rng=None):
 def main():
     p = argparse.ArgumentParser(description="Measure what a bot wins, in mbb/hand")
     p.add_argument("--model", required=True, help="path to the bot's .zip")
-    p.add_argument("--opponent", help="who takes the other seats: the path to a .zip, or \"simple\" for players "
-                                      "with a few fixed rules (default: random players)")
+    p.add_argument("--opponent", help="who takes the other seats: the path to a .zip, \"simple\" for players with "
+                                      "a few fixed rules, or \"price\" for others who never sit in training "
+                                      "(default: random players)")
     p.add_argument("--num-players", type=int, default=6)
     p.add_argument("--episodes", type=int, default=50_000, help="hands to play (default 50,000)")
     p.add_argument("--seed", type=int, default=123)

@@ -43,6 +43,7 @@ def build_model(cfg: TrainConfig):
         max_snapshots=cfg.pool_max_snapshots,
         latest_prob=cfg.pool_latest_prob,
         random_prob=cfg.pool_random_prob,
+        simple_prob=cfg.pool_simple_prob,
         seed=cfg.seed,
     )
     venv = DummyVecEnv([_make_env_fn(pool, cfg, i) for i in range(cfg.n_envs)])

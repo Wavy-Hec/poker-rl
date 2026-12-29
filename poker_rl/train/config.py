@@ -31,6 +31,7 @@ class TrainConfig:
     pool_max_snapshots: int = 16    # copies to keep
     pool_latest_prob: float = 0.5   # chance to take the newest copy, otherwise any of them
     pool_random_prob: float = 0.2   # chance that a seat plays at random instead
+    pool_simple_prob: float = 0.2   # chance that a careful player with fixed rules sits there instead
 
     # Evaluation
     eval_every: int = 100_000            # steps between evaluations

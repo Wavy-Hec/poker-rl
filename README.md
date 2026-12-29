@@ -6,7 +6,7 @@ A poker bot trained with reinforcement learning, and a table in the browser wher
 
 ![Playing a hand against the bots in the browser](docs/demo.gif)
 
-It learned by self-play. During training I froze a copy of the policy every so often and added it to the pool of opponents, so it kept playing against older versions of itself. The training is PPO with action masking (`MaskablePPO` from sb3-contrib), and [RLCard](https://github.com/datamllab/rlcard) deals the cards and runs the betting. On each turn the bot can fold, check or call, raise half the pot, raise the pot, or go all in.
+It learned by self-play. During training I froze a copy of the policy every so often and added it to the pool of opponents, so it kept playing against older versions of itself. Some seats go to players who never learn: one in five to a player who picks moves at random and, for new bots, one in five to a careful player with a few fixed rules. The training is PPO with action masking (`MaskablePPO` from sb3-contrib), and [RLCard](https://github.com/datamllab/rlcard) deals the cards and runs the betting. On each turn the bot can fold, check or call, raise half the pot, raise the pot, or go all in.
 
 A new bot goes by 58 numbers. 52 of them say which cards it can use, its own two and the ones on the board, but not which are which. Two are the chips it has put in and the most that anyone has. The next one says which hand its own two cards make, from nothing up to a straight flush. The last three are the pot, how many opponents are still in the hand, and its position, which is how many of those come after it in the betting from the flop on. A player who is all in still counts in both.
 
@@ -94,12 +94,13 @@ The full run takes two to three hours on one CPU core. A GPU hardly helps, becau
 
 With `--total-timesteps 3000000` a run takes half as long. In test runs, three bots with 6 million steps won about 0.23 big blinds a hand from three with 3 million, but against the players with fixed rules they were hardly better.
 
-The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then four more things have changed:
+The released bots come from an earlier run with other settings, which are in the history of `poker_rl/train/config.py`. Since then five more things have changed:
 
 - The network divides the chip numbers by 100. A card counts as 0 or 1 but chips go up to 100, so they drowned out the cards, and it took much longer to learn what the cards are worth.
 - The bot is told which hand its own cards make. Without that it goes by high cards, and in test runs it still didn't know after 3 million steps what a flush is.
 - Nobody can fold when checking is free. In test runs without this rule, the bots still folded three out of four big blinds that nobody had raised, even after 3 million steps. With it they do about 0.2 big blinds a hand better against the players with fixed rules.
-- The bot is told the pot, how many opponents are still in the hand and its position. I haven't measured yet whether that makes it better.
+- The bot is told the pot, how many opponents are still in the hand and its position. In test runs, a bot trained only to beat them won about 0.64 big blinds a hand from three such bots, instead of 1.15 from three without those numbers. But the three lost about 0.28 to the players with fixed rules, where the others broke even: they kept raising players who only raise with a good hand.
+- Careful players sit at the table in training, so that the bot meets people like that. I haven't measured yet whether that is enough.
 
 In TensorBoard, `eval/mean_reward` is the win rate against random players and `selfplay/vs_baseline_bb` the one against a copy of the bot, frozen after 200,000 steps, both in big blinds a hand. `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
@@ -115,11 +116,14 @@ python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip \
 
 # against five players who follow a few fixed rules (poker_rl/agents/simple_player.py)
 python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --opponent simple
+
+# against five others who go by the price of a call (poker_rl/agents/price_player.py)
+python -m poker_rl.eval.evaluate --model models/nlhe_6max_final.zip --opponent price
 ```
 
 This plays 50,000 hands in a minute or two and prints milli-big-blinds per hand with a 95% confidence interval. Poker is noisy, so small differences take more hands. With `--episodes 100000` it is -176 ± 39 against the random players, +160 ± 92 against the younger version and -696 ± 55 against the players with fixed rules. Nobody can fold for free here either, so don't compare these with numbers from before that rule.
 
-The players with fixed rules are the best measure for a new bot. They play sensibly and never change, while random players lose to anyone who just calls every bet.
+The players with fixed rules are the best measure for a new bot. They play sensibly and never change, while random players lose to anyone who just calls every bet. New bots meet the first kind in training, so for them the second kind is the fairer test: no bot has ever trained against it. Both are about equally good.
 
 How much does a bot give away to someone who knows its weaknesses?
 
@@ -133,7 +137,7 @@ This trains a new bot for a million steps that has nothing to do but beat the fi
 
 ```
 poker_rl/env/      the game as a Gymnasium environment, and the opponent pool
-poker_rl/agents/   the trained bot, a random player and one with a few fixed rules
+poker_rl/agents/   the trained bot, a random player and two with a few fixed rules
 poker_rl/train/    training loop and config
 poker_rl/eval/     win rates, and how much a bot gives away
 server/            FastAPI and WebSocket server, the table's rules and who sits at it
