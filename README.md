@@ -100,7 +100,7 @@ The released bots come from an earlier run with other settings, which are in the
 - The bot is told which hand its own cards make. Without that it goes by high cards, and in test runs it still didn't know after 3 million steps what a flush is.
 - Nobody can fold when checking is free. In test runs without this rule, the bots still folded three out of four big blinds that nobody had raised, even after 3 million steps. With it they do about 0.2 big blinds a hand better against the players with fixed rules.
 - The bot is told the pot, how many opponents are still in the hand and its position. In test runs, a bot trained only to beat them won about 0.64 big blinds a hand from three such bots, instead of 1.15 from three without those numbers. But the three lost about 0.28 to the players with fixed rules, where the others broke even: they kept raising players who only raise with a good hand.
-- Careful players sit at the table in training, so that the bot meets people like that. I haven't measured yet whether that is enough.
+- Careful players sit at the table in training, so that the bot meets people like that. It wasn't enough. Of three such bots, one held its own against careful players, but a bot trained to beat it won 1.7 big blinds a hand. The other two still lost 0.23 and 0.41 to the players with fixed rules.
 
 In TensorBoard, `eval/mean_reward` is the win rate against random players and `selfplay/vs_baseline_bb` the one against a copy of the bot, frozen after 200,000 steps, both in big blinds a hand. `selfplay/pool_snapshots` is the number of older versions in the opponent pool.
 
