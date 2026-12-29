@@ -89,6 +89,9 @@ def test_a_late_click_does_not_answer_the_next_question(client):
 def test_skip_runs_the_rest_of_the_hand_at_once(client, monkeypatch):
     with client.websocket_connect("/ws?table=skip") as ws:
         state = until_asked(ws)
+        while state["choices"][0]["id"] != FOLD:  # nobody may fold a big blind that wasn't raised
+            choose(ws, state)
+            state = until_asked(ws)
         monkeypatch.setattr(server.app, "PACE", 60)  # without skip this test would hang
         choose(ws, state, FOLD)
         assert not ws.receive_json()["result"]
